@@ -254,13 +254,50 @@ Earth-rotation or polar-motion mathematics is implemented in OrbitOps.
   `astropy-iers-data` release or explicitly refresh the table.
 
 **Consequences:**
-- `IERS_DATA_AVAILABLE` and `iers_status()` report availability explicitly.
-- UT1 conversion raises a `RuntimeError` when data is unavailable; it never
-  silently substitutes UTC.
-- Out-of-range epochs are **not** silently flagged, which is documented as a
-  known limitation.
+- `IERS_DATA_AVAILABLE`, `iers_coverage()` and `iers_status()` report
+  availability and coverage explicitly.
+- UT1 conversion raises `EarthOrientationError` when data is unavailable or the
+  epoch lies outside table coverage; it never silently substitutes UTC, nor
+  silently extrapolates an endpoint value.
+- Data quality is **classified**, not assumed: `eop_quality()` returns
+  `"definitive"`, `"predicted"` or `"unavailable"`, derived from the
+  per-record quality flag in the installed IERS-A bulletin rather than a
+  hard-coded cutoff.
 
 **Revisit trigger:** A need for current (as-run-date) Earth-orientation data.
+
+---
+
+## ADR-011: UT1 outside IERS coverage is rejected, never extrapolated
+
+**Status:** Accepted  
+**Phase:** 2 hardening
+
+**Decision:** `utc_to_ut1()` rejects epochs outside the coverage of the installed
+IERS table with `EarthOrientationError`, instead of returning astropy's silently
+extrapolated value.
+
+**Rationale:**
+- Astropy extrapolates Earth-orientation parameters indefinitely (verified out
+  to year 132 183) and returns a plausible-looking number. Presenting such a
+  value as UT1 would be misleading, and substituting it for a real measurement
+  is exactly the kind of silent degradation the project forbids.
+- The table's own quality flag distinguishes definitive from predicted records,
+  so the boundary can be derived from data rather than assumed.
+- Deterministic local data and disabled auto-download (ADR-010) remain in force.
+
+**Trade-offs:**
+- Callers must handle `EarthOrientationError` for epochs beyond the table, and
+  must extend their own horizon by updating `astropy-iers-data`.
+- Epochs in the *predicted* window remain usable and are flagged as such, but
+  carry no accuracy guarantee.
+
+**Consequences:**
+- `eop_quality()` exposes the classification; `iers_coverage()` exposes the
+  bounds; `utc_to_ut1()` enforces them.
+- No automatic network downloads are introduced.
+
+**Revisit trigger:** None. This boundary is a safety property, not a preference.
 
 ---
 
@@ -278,3 +315,4 @@ Earth-rotation or polar-motion mathematics is implemented in OrbitOps.
 | ADR-008 | Coordinate-frame convention: abstract right-handed inertial frame | Accepted | 1A |
 | ADR-009 | TEME is native to astropy; no custom frame mathematics | Accepted | 2 |
 | ADR-010 | IERS network access disabled for offline reproducibility | Accepted | 2 |
+| ADR-011 | UT1 outside IERS coverage is rejected, never extrapolated | Accepted | 2 hardening |

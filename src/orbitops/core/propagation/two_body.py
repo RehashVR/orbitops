@@ -85,12 +85,30 @@ def _residual_tolerance(x: float, dt: float, r0: float, alpha: float, mu: float)
     return _F_TOL * max(lhs, rhs, 1e-30)
 
 
+# |z| beyond which the hyperbolic Stumpff branch exceeds double precision.
+# cosh(x) overflows near x = 709, so sqrt(|z|) above ~709 is unrepresentable.
+_STUMPFF_HYPERBOLIC_LIMIT = 700.0
+
+
 def _stumpff_c(z: float) -> float:
-    """Stumpff C function."""
+    """Stumpff C function.
+
+    For z < 0 the identity cosh(t) - 1 = 2 sinh^2(t/2) is used, which avoids
+    catastrophic cancellation for small negative z. Very large |z| (very
+    hyperbolic orbits) exceeds the double-precision range and raises a
+    descriptive error rather than an opaque OverflowError.
+    """
     if z > 1e-12:
         return (1.0 - math.cos(math.sqrt(z))) / z
     if z < -1e-12:
-        return (math.cosh(math.sqrt(-z)) - 1.0) / (-z)
+        t = math.sqrt(-z)
+        if t > _STUMPFF_HYPERBOLIC_LIMIT:
+            raise ValueError(
+                f"universal anomaly squared |z|={abs(z):.3e} exceeds the "
+                "double-precision range of the hyperbolic Stumpff functions; "
+                "the orbit is too hyperbolic for this propagator."
+            )
+        return (2.0 * math.sinh(0.5 * t) ** 2) / (t * t)
     return 0.5
 
 
@@ -99,7 +117,14 @@ def _stumpff_s(z: float) -> float:
     if z > 1e-12:
         return (math.sqrt(z) - math.sin(math.sqrt(z))) / (z**1.5)
     if z < -1e-12:
-        return (math.sinh(math.sqrt(-z)) - math.sqrt(-z)) / ((-z) ** 1.5)
+        t = math.sqrt(-z)
+        if t > _STUMPFF_HYPERBOLIC_LIMIT:
+            raise ValueError(
+                f"universal anomaly squared |z|={abs(z):.3e} exceeds the "
+                "double-precision range of the hyperbolic Stumpff functions; "
+                "the orbit is too hyperbolic for this propagator."
+            )
+        return (math.sinh(t) - t) / (t**3)
     return 1.0 / 6.0
 
 
@@ -319,13 +344,15 @@ class TwoBodyPropagator:
             return x, 0, True
 
         # Bracket the root. f(0) = -sqrt(mu)*dt, so the root always lies
-        # beyond zero on the side given by the sign of dt. That gives an
-        # exact finite anchor at x = 0, from which the other bound is grown
-        # geometrically until the residual changes sign.
+        # beyond zero on the side given by the sign of dt. The bracket is grown
+        # from a small step rather than from the initial guess: a poor guess
+        # (notably for hyperbolic orbits) can itself sit in a region where the
+        # Stumpff functions overflow, and would make the bracket unusable
+        # before the search even began.
         f_zero = -math.sqrt(mu) * dt
-        x_hi = direction * max(abs(x), 1.0)
         x_lo = 0.0
         f_lo = f_zero
+        x_hi = direction * 1.0
         for _ in range(_MAX_BRACKET):
             f_hi = residual(x_hi)
             if f_hi * f_lo <= 0.0:

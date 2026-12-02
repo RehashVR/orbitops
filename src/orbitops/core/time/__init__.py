@@ -2,9 +2,15 @@
 
 from .time_systems import (
     IERS_DATA_AVAILABLE,
+    VALID_EOP_QUALITY,
     VALID_TIME_SCALES,
+    EarthOrientationError,
+    EOPQuality,
+    IERSCoverage,
     TimeBundle,
     TimeScale,
+    eop_quality,
+    iers_coverage,
     iers_status,
     parse_utc,
     seconds_between,
@@ -20,9 +26,15 @@ from .time_systems import (
 
 __all__ = [
     "IERS_DATA_AVAILABLE",
+    "EarthOrientationError",
+    "EOPQuality",
+    "IERSCoverage",
     "TimeBundle",
     "TimeScale",
+    "VALID_EOP_QUALITY",
     "VALID_TIME_SCALES",
+    "eop_quality",
+    "iers_coverage",
     "iers_status",
     "parse_utc",
     "seconds_between",

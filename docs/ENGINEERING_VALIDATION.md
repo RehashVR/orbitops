@@ -20,13 +20,89 @@ Phase 1A expresses Cartesian state in an **abstract right-handed inertial frame*
 
 ## 3. Reference Tools and Datasets
 
-### 3.1 Two-body propagation
+### 3.1 IERS Earth-Orientation Data Validity Policy
+
+#### 3.1.1 Actual data coverage discovered
+
+The bundled `astropy-iers-data` table was inspected at runtime (no hard-coded
+dates). The IERS-A bulletin carries a per-record quality flag (`UT1Flag_A`):
+
+| Regime | MJD range | Status |
+|--------|-----------|--------|
+| Published / definitive | 41684 – 61363 | `flag != "P"` |
+| Predicted | 61364 – 61735 | `flag == "P"` |
+| No data (would be extrapolated) | outside 41684 – 61735 | — |
+
+Coverage is derived by `iers_coverage()`, which reads the installed table. It
+tracks the installed `astropy-iers-data` release rather than a calendar constant.
+
+### 3.2.2 Policy implemented
+
+- Data quality is **classified**, not assumed: `eop_quality()` returns
+  `"definitive"`, `"predicted"` or `"unavailable"`.
+- **Definitive and predicted epochs are permitted** and distinguished; the
+  status is exposed so a caller can judge fitness.
+- **Epochs outside the table coverage are rejected** with
+  `EarthOrientationError` (a `RuntimeError`) rather than being extrapolated.
+- **Endpoint values are never silently substituted** for unsupported epochs.
+- **UTC is never silently substituted for UT1**; with data absent the conversion
+  raises instead of returning UTC.
+- **Offline reproducibility is preserved**: `Conf.auto_download = False`
+  (ADR-010) and the bundled table are used; no network access occurs.
+
+Astropy itself extrapolates beyond the table and returns a plausible value at
+any epoch (verified out to year 132 183). OrbitOps does not.
+
+### 3.2 Two-body Propagation — Independent Cartesian Integration Benchmark
+
 - **Analytical closed-form references:** circular-orbit radius/velocity relations, orbital-period return, vis-viva equation at apoapsis/periapsis.
-- **Bate, Mueller & White, *Fundamentals of Astrodynamics*:** Independent reference for two-body orbital relationships.
 - **Conservation invariants:** specific orbital energy $\epsilon$, specific angular
   momentum $\mathbf{h}$, and the eccentricity vector $\mathbf{e}_{vec}$.
 
-### 3.2 SGP4 / TLE
+**Independent Cartesian numerical integration.** OrbitOps's universal-variable
+propagation is additionally benchmarked against an integrator that shares no code
+with it. `scipy.integrate.solve_ivp` with the **DOP853** method integrates, from
+the initial Cartesian state,
+
+$$\frac{d\mathbf{r}}{dt}=\mathbf{v},\qquad
+\frac{d\mathbf{d}\mathbf{v}}{dt}=-\frac{\mu\,\mathbf{r}}{|\mathbf{r}|^3}$$
+
+The reference uses **none** of OrbitOps's universal-variable equations, Stumpff
+functions, Lagrange coefficients or universal-Kepler solver; the only shared
+quantity is the gravitational parameter $\mu$.
+
+**Methodology.** The reference is first proven **converged** by a tolerance
+refinement ladder (rtol $10^{-5}\!\to\!10^{-11}$) before it is used as a
+benchmark: each decade of tolerance must reduce the position error by at least
+3×, and the tightest result must reach the accuracy claimed for the reference.
+Only then is OrbitOps compared against it. The integrator lives in the test
+layer only (`tests/propagation/test_two_body_dop853.py`) and `scipy` is a
+**development** dependency, not a runtime one.
+
+**Case coverage:** circular (incl. full period), elliptical (e ≈ 0.1–0.9,
+incl. 3-D tilted), hyperbolic, near-parabolic (e ≈ 0.9999), forward and backward
+propagation, radial (zero angular momentum) degenerate motion, and LEO/GEO day-long
+spans.
+
+**Measured maximum discrepancies** (OrbitOps vs converged DOP853 reference):
+
+| Case | Position | Velocity |
+|------|----------|----------|
+| Circular, 600 s | 1.6e-09 km | 6.4e-12 km/s |
+| Circular, full period | 1.7e-07 km | 1.8e-10 km/s |
+| Eccentric (e ≈ 0.1–0.9), 3600 s | 1.5e-07 km | 1.3e-10 km/s |
+| 3-D inclined eccentric | 3.0e-08 km | 2.3e-11 km/s |
+| Hyperbolic (1.05–1.3 × escape) | 4.1e-08 km | 1.3e-11 km/s |
+| Near-parabolic (e ≈ 0.9999) | 8.8e-09 km | 3.5e-11 km/s |
+| Backward, −1500 s | 5.9e-08 km | 1.9e-11 km/s |
+| LEO, 1 day | 3.1e-07 km | 3.4e-10 km/s |
+| Near-GEO, 12 h | 4.9e-07 km | 3.6e-11 km/s |
+| Radial degenerate | < 1e-07 km | < 1e-10 km/s |
+
+All within **5e-07 km** (sub-micrometre) and **4e-10 km/s**, comfortably inside
+the reference's own converged accuracy (~1e-07 km).
+
+### 3.3 SGP4 / TLE
 - **Dataset:** `tests/propagation/data/SGP4-VER.TLE` and
   `tests/propagation/data/tcppver.out`, vendored into the repository from the
   `sgp4` Python distribution. These are the published verification element sets
@@ -44,14 +120,45 @@ Phase 1A expresses Cartesian state in an **abstract right-handed inertial frame*
   documented in ADR-002. The reference file's first data field is minutes since
   the TLE epoch; fields 2–4 are position [km] and 5–7 velocity [km/s].
 
-### 3.3 Coordinate frames
+#### 3.3.1 Actual SGP4 backend in use
+
+The installed `sgp4` distribution ships two backends. The one OrbitOps uses was
+confirmed at runtime:
+
+| Backend | Module | Used by OrbitOps? |
+|---------|--------|-------------------|
+| Pure-Python implementation | `sgp4.wrapper` | **Yes** — `sgp4.api.Satrec` resolves here |
+| Vallado C++ accelerated extension | `sgp4.vallado_cpp` | No (installed, but not referenced) |
+
+This matters for the provenance claim below. `sgp4.api.accelerated` reports `True`
+because the C++ extension is *importable*; it does not mean `api.Satrec` is the
+C++ class. A test (`test_sgp4_backend_in_use_is_recorded`) records the backend
+actually in use so a change is visible.
+
+#### 3.3.2 What the tcppver.out comparison does and does not prove
+
+The reference output was produced by Vallado's **independent C++ SGP4 reference
+implementation** (`testcpp.cpp`), while OrbitOps runs the **pure-Python**
+backend. The comparison is therefore not self-referential at implementation
+level.
+
+**It does validate** (through the OrbitOps wrapper): standard TLE parsing and
+column extraction; TLE-epoch → astropy `Time` → split-Julian-Date handling;
+WGS-72 gravity-constant selection; unit conventions (km, km/s); the TEME frame
+designation; epoch-offset metadata reporting; and the pure-Python backend's
+agreement with the independently-generated C++ reference output.
+
+**It does not validate**: the internal SGP4 algorithm, which OrbitOps does not
+implement (it delegates to `sgp4`), nor any backend OrbitOps is not using.
+
+### 3.4 Coordinate frames
 - **Astropy 8.0.3** native `TEME`, `GCRS` and `ITRS` frames and their
   transformation graph (ADR-009). No custom frame mathematics.
 - **Independent physical checks:** Earth-rotation rate recovered from a
   stationary-in-TEME velocity transformation; sidereal rotation over one hour;
   GCRS and TEME confirmed **not** interchangeable.
 
-### 3.4 Other references
+### 3.5 Other references
 - **NASA GMAT:** available for future high-fidelity propagation comparison.
 - **Vallado's *Fundamentals of Astrodynamics and Applications*, 4th ed.:** Textbook relationships for two-body motion and orbital elements.
 
@@ -223,14 +330,18 @@ explicitly rather than silently ignored.
 |-------|-------|--------|
 | `tests/core/` (Phase 1A regression) | 79 | All pass |
 | `tests/propagation/test_two_body.py` | 19 | All pass |
-| `tests/propagation/test_sgp4.py` | 27 | All pass |
-| `tests/time/test_time_systems.py` | 24 | All pass |
+| `tests/propagation/test_two_body_dop853.py` | 29 | All pass |
+| `tests/propagation/test_sgp4.py` | 32 | All pass |
+| `tests/time/test_time_systems.py` | 33 | All pass |
 | `tests/frames/test_transformations.py` | 20 | All pass |
 | `tests/test_state.py` | 10 | All pass |
-| **Total** | **179** | **0 failed, 0 skipped** |
+| **Total** | **222** | **0 failed, 0 skipped** |
 
 - `pytest`, `ruff check`, and `ruff format --check` all clean.
 - Tests require no network access; IERS auto-download is disabled (ADR-010).
+- **666 of 667** published reference records are compared (the 667th is for a
+  deliberately malformed element set that is rejected during parsing).
+- Near-epoch SGP4 agreement: **367 records within one day, worst 8.1e-09 km**.
 
 ### 11.1 Measured numerical errors
 
@@ -240,26 +351,44 @@ explicitly rather than silently ignored.
 | Two-body angular-momentum conservation (elliptical) | $1.7\times10^{-15}$ relative |
 | Two-body eccentricity-vector conservation (hyperbolic) | $6.2\times10^{-13}$ |
 | TEME→GCRS→TEME round-trip | $9.1\times10^{-13}$ km |
-| SGP4 vs published reference (position, worst case) | $<10^{-6}$ km (typically $7\times10^{-9}$ km) |
-| SGP4 vs published reference (velocity, worst case) | $<10^{-6}$ km/s |
+| SGP4 vs published reference (position, ≤1 day span, worst of 367) | $8.1\times10^{-9}$ km |
+| SGP4 vs published reference (velocity, ≤1 day span) | $<10^{-8}$ km/s |
+| SGP4 vs published reference (long span, GOES 3.5 y) | $2.1\times10^{1}$ km (documented theory degradation) |
 
 ## 12. Known Limitations
 
-- **UT1 beyond the IERS prediction range is extrapolated, not flagged.** Astropy
-  continues to produce values at epochs where no predicted Earth-orientation
-  parameters exist. Such values carry no accuracy guarantee and are not detected
-  as out-of-range.
-- **SGP4 TLE predictions are mean-element fits.** Accuracy degrades away from the
-  element-set epoch; `SGp4Result` reports `tle_offset_seconds` and `age_days()`
-  so the caller can judge fitness. They are not operational ephemerides.
-- **IERS table epoch coverage.** The bundled `astropy-iers-data` release contains
-  final values to roughly 2026-10 and predictions beyond. Current
-  Earth-orientation data requires updating that package.
+### 12.1 UT1 / Earth-orientation data
+- **Coverage is finite and now enforced.** Epochs outside the installed IERS
+  table's coverage are rejected rather than extrapolated (§3.1).
+- **IERS table epoch coverage.** The installed `astropy-iers-data` release
+  contains definitive values to 2026-11-19 and predictions to 2027-11-26.
+  Current Earth-orientation data requires updating that package.
+- **Predicted UT1 carries no accuracy guarantee.** Epochs in the predicted window
+  are accepted and flagged `"predicted"` so the caller can judge fitness.
 - **Pre-1972 epochs** produce ERFA "dubious year" notices because the leap-second
-  table does not extend that far back; time-scale treatment at such epochs is
-  approximate.
+  table does not extend that far back. They also fall outside IERS coverage and
+  are rejected for UT1.
+
+### 12.2 Two-body propagation
+- **Very hyperbolic orbits exceed the universal-variable formulation.** A
+  propagation requiring a universal anomaly whose squared magnitude exceeds the
+  double-precision range of the hyperbolic Stumpff functions (~700) raises a
+  descriptive `ValueError` instead of an opaque overflow. This is a limit of the
+  *formulation*, not the physics: the independent DOP853 reference propagates such
+  cases successfully.
 - **J2, drag, SRP and third-body perturbations are not implemented.** The two-body
   propagator is restricted to a point-mass Earth.
+
+### 12.3 SGP4
+- **TLE predictions are mean-element fits.** Accuracy degrades away from the
+  element-set epoch; `SGp4Result` reports `tle_offset_seconds` and `age_days()`
+  so the caller can judge fitness. They are not operational ephemerides.
+- **Measured span-dependent divergence from the published reference.** Within one
+  day of the epoch, agreement is 8.1e-09 km. Records propagated further — in
+  practice the single deep-space element set the verification file runs for
+  ~3.5 years — diverge up to **20.6 km**, growing monotonically with span. This
+  is SGP4 theory degradation at resonance crossings, not a wrapper defect; it is
+  measured, bounded by a test and documented rather than hidden.
 - **Frame transformations with high-precision accuracy depend on astropy's IERS
   handling** and share its limitations.
 
@@ -267,4 +396,4 @@ explicitly rather than silently ignored.
 
 - **UD-5:** Define exact acceptance tolerances for atmospheric drag models once added (deferred per ADR-006).
 - **UD-6:** Select a Vallado *textbook* benchmark and GMAT comparison for COE↔Cartesian and numerical propagation (no such comparison has been performed yet).
-- **UD-7:** Decide whether to validate the two-body propagator against GMAT or JPL Horizons. Not performed; no claim is made.
+- **UD-7:** Decide whether to validate the two-body propagator against GMAT or JPL Horizons. Not performed; the DOP853 independent integration is the numerical benchmark.

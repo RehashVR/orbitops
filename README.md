@@ -23,16 +23,16 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 | Capability | Status | Validation |
 |------------|--------|------------|
 | Classical Orbital Element ↔ Cartesian conversion | Implemented, tested | 79 Phase 1A tests |
-| Two-body universal-variable propagation (elliptic, parabolic, hyperbolic) | Implemented, tested | Conservation invariants + analytical references |
-| SGP4/TLE propagation (WGS-72) | Implemented, tested | Vallado AIAA 2006-6753 verification vectors |
-| Time systems (UTC, TAI, TT, UT1) | Implemented, tested | Leap-second history, split Julian Date |
+| Two-body universal-variable propagation (elliptic, parabolic, hyperbolic) | Implemented, tested | Independent DOP853 integration + conservation invariants |
+| SGP4/TLE propagation (WGS-72) | Implemented, tested | Vallado AIAA 2006-6753 verification vectors (666 records) |
+| Time systems (UTC, TAI, TT, UT1) | Implemented, tested | Leap-second history, split Julian Date, IERS validity policy |
 | Reference frames (TEME, GCRS, ITRS) | Implemented, tested | Round-trip + physical rotation checks |
 | Framed state with frame/epoch provenance | Implemented, tested | Metadata enforcement tests |
 | J2 perturbation, drag, SRP | Not implemented | Deferred |
 | Ground-station visibility, eclipse, maneuver planning | Not implemented | Deferred |
 | AI copilot | Not implemented | Deferred (no LLM dependencies) |
 
-> **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides.
+> **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides. UT1 conversion is rejected rather than extrapolated when an epoch lies outside the installed IERS table's coverage.
 
 ## Intended Capabilities
 

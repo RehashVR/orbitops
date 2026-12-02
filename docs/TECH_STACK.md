@@ -32,6 +32,7 @@ and never silently substitutes one for the other.
 - **pytest:** Unit, integration, and numerical regression testing.
 - **Ruff:** Fast linting and formatting.
 - **Hypothesis (optional):** Property-based testing for coordinate/state round-trip conversions.
+- **SciPy (development dependency only):** `scipy.integrate.solve_ivp` with DOP853 provides an independent Cartesian integration benchmark for validating the two-body propagator. It is deliberately *not* a runtime dependency — the production propagation API uses only NumPy.
 
 ## 6. Visualization & Interface (MVP & Near-Term)
 - **CLI:** `Typer` for clean command-line workflows. Accepted per ADR-003 (implementation deferred to Phase 2+).

@@ -14,7 +14,10 @@ from astropy.time import Time, TimeDelta
 
 from orbitops.core.time import (
     IERS_DATA_AVAILABLE,
+    EarthOrientationError,
     TimeBundle,
+    eop_quality,
+    iers_coverage,
     parse_utc,
     seconds_between,
     seconds_to_timedelta,
@@ -76,19 +79,112 @@ def test_ut1_without_iers_data_raises_rather_than_substituting_utc(monkeypatch):
 
 
 @pytest.mark.filterwarnings("ignore::erfa.core.ErfaWarning")
-def test_ut1_beyond_table_range_is_extrapolated_not_raised():
-    """UT1 far beyond the IERS table range is extrapolated, not rejected.
+def test_ut1_beyond_table_range_is_rejected():
+    """UT1 beyond the IERS table coverage is rejected, not extrapolated.
 
-    Known limitation: astropy extrapolates Earth-orientation parameters beyond
-    the published prediction range instead of raising. The result therefore
-    carries no accuracy guarantee at such epochs. This test documents the
-    observed behaviour so a future change is visible.
+    Astropy silently extrapolates Earth-orientation parameters past the end of
+    the table and returns a plausible-looking value. OrbitOps rejects it instead.
     """
     far_future = Time(5_000_000.0, format="jd", scale="utc")
-    result = utc_to_ut1(far_future)
-    assert isinstance(result, Time)
+    with pytest.raises(EarthOrientationError, match="outside the available"):
+        utc_to_ut1(far_future)
+
+
+def test_ut1_before_table_coverage_is_rejected():
+    """Epochs earlier than the table start are rejected, not extrapolated."""
+    coverage = iers_coverage()
+    if coverage is None:
+        pytest.skip("IERS coverage unavailable")
+    early = Time(coverage.mjd_min - 1.0, format="mjd", scale="utc")
+    with pytest.raises(EarthOrientationError, match="outside the available"):
+        utc_to_ut1(early)
+
+
+def test_ut1_at_table_boundary_is_accepted():
+    """The final record with data is still usable."""
+    coverage = iers_coverage()
+    if coverage is None:
+        pytest.skip("IERS coverage unavailable")
+    last = Time(coverage.mjd_max, format="mjd", scale="utc")
+    result = utc_to_ut1(last)
     assert result.scale == "ut1"
     assert math.isfinite(result.utc.jd)
+
+
+def test_ut1_immediately_outside_boundary_is_rejected():
+    """One day past the last record is rejected."""
+    coverage = iers_coverage()
+    if coverage is None:
+        pytest.skip("IERS coverage unavailable")
+    past = Time(coverage.mjd_max + 1.0, format="mjd", scale="utc")
+    with pytest.raises(EarthOrientationError):
+        utc_to_ut1(past)
+
+
+def test_eop_quality_classification():
+    """Data quality is classified from the table, not hard-coded dates."""
+    coverage = iers_coverage()
+    if coverage is None:
+        pytest.skip("IERS coverage unavailable")
+    assert eop_quality(Time(coverage.mjd_min, format="mjd", scale="utc")) == "definitive"
+    assert (
+        eop_quality(Time(coverage.mjd_last_definitive, format="mjd", scale="utc")) == "definitive"
+    )
+    assert eop_quality(Time(coverage.mjd_last_predicted, format="mjd", scale="utc")) == "predicted"
+    assert eop_quality(Time(coverage.mjd_max + 1.0, format="mjd", scale="utc")) == "unavailable"
+    assert eop_quality(Time(coverage.mjd_min - 1.0, format="mjd", scale="utc")) == "unavailable"
+
+
+def test_eop_quality_reports_definitive_for_contemporary_epoch():
+    assert eop_quality(parse_utc("2026-01-01T00:00:00")) == "definitive"
+
+
+def test_eop_quality_reports_predicted_for_predicted_epoch():
+    """An epoch in the prediction window is reported as predicted.
+
+    The window exists only when the installed table contains predicted records
+    beyond its definitive ones; otherwise this is skipped rather than asserted
+    against a doctored value.
+    """
+    coverage = iers_coverage()
+    if coverage is None:
+        pytest.skip("IERS coverage unavailable")
+    if coverage.mjd_last_predicted <= coverage.mjd_last_definitive:
+        pytest.skip("installed IERS table contains no predicted records")
+    epoch = Time(coverage.mjd_last_definitive + 1.0, format="mjd", scale="utc")
+    assert eop_quality(epoch) == "predicted"
+    # Predicted epochs are still usable.
+    assert utc_to_ut1(epoch).scale == "ut1"
+
+
+def test_eop_quality_unavailable_when_data_missing(monkeypatch):
+    """Missing data is reported as unavailable rather than assumed good."""
+    from orbitops.core.time import time_systems
+
+    monkeypatch.setattr(time_systems, "IERS_DATA_AVAILABLE", False)
+    assert eop_quality(parse_utc("2026-01-01T00:00:00")) == "unavailable"
+    # The cached coverage table remains inspectable; availability is decided by
+    # the flag, which utc_to_ut1 honours by raising.
+    with pytest.raises(EarthOrientationError):
+        utc_to_ut1(parse_utc("2026-01-01T00:00:00"))
+
+
+def test_iers_status_reports_table_coverage():
+    text = iers_status()
+    assert "definitive through MJD" in text
+    assert "predicted through MJD" in text
+
+
+def test_time_bundle_ut1_none_outside_coverage():
+    """The bundle reports UT1 as unavailable instead of extrapolating."""
+    coverage = iers_coverage()
+    if coverage is None:
+        pytest.skip("IERS coverage unavailable")
+    far = Time(coverage.mjd_max + 30.0, format="mjd", scale="utc")
+    bundle = time_bundle(far)
+    assert bundle.ut1 is None
+    assert bundle.tai.scale == "tai"
+    assert bundle.tt.scale == "tt"
 
 
 def test_ut1_within_table_range_is_finite_and_close_to_utc():
