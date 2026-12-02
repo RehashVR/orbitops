@@ -2,19 +2,31 @@
 
 This roadmap is structured into incremental phases so an aerospace engineering student can deliver a working, validated system at each stage.
 
-## Phase 1: Deterministic Astrodynamics Core
+## Phase 1: Deterministic Astrodynamics Core — COMPLETE (79 tests)
 **Goal:** Build and validate the pure numerical engine with zero AI dependencies.
 
-- **Deliverables:**
-  - Time & frame utilities (abstract inertial frame, UTC/TT).
-  - State conversions (COE $\leftrightarrow$ Cartesian).
-  - Propagators: Two-body (Keplerian), J2-perturbed, and SGP4 (TLE).
+- **Deliverables (accepted):**
+  - Earth constants, Classical Orbital Elements, Cartesian state vectors.
+  - State conversions (COE $\leftrightarrow$ Cartesian) with singularity-safe auxiliaries.
   - Automated `pytest` suite.
-- **Completion Criteria:**
+- **Completion Criteria (met):**
   - All state conversion round-trips accurate to $< 10^{-10}$ relative error.
-  - Propagators validated against reference tools (see [ENGINEERING_VALIDATION.md](ENGINEERING_VALIDATION.md)).
+  - Numerical stability near circular/equatorial singularities verified.
 
-## Phase 2: Mission Analysis Services & CLI
+## Phase 2: Orbit Propagation and Reference Frames — COMPLETE (100 tests)
+- **Deliverables:**
+  - Two-body universal-variable propagator (elliptic, parabolic, hyperbolic).
+  - SGP4/TLE propagation (WGS-72) with validation against published vectors.
+  - Time systems (UTC, TAI, TT, UT1) with split Julian Date handling.
+  - Frame transformations (TEME, GCRS, ITRS) via astropy, position and velocity.
+  - `FramedState` carrying frame, epoch, model and provenance.
+- **Completion Criteria:**
+  - Energy, angular-momentum and eccentricity-vector conservation to $< 10^{-9}$ relative.
+  - SGP4 agreement with Vallado's published reference output to $< 10^{-6}$ km.
+  - Frame round-trips to $< 10^{-8}$ km.
+  - Full Phase 1A regression suite still passing.
+
+## Phase 3: Mission Analysis Services & CLI
 **Goal:** Turn core physics into practical mission-analysis workflows.
 
 - **Deliverables:**

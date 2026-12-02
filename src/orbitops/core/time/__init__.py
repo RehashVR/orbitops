@@ -2,9 +2,9 @@
 
 from .time_systems import (
     IERS_DATA_AVAILABLE,
+    VALID_TIME_SCALES,
     TimeBundle,
     TimeScale,
-    VALID_TIME_SCALES,
     iers_status,
     parse_utc,
     seconds_between,

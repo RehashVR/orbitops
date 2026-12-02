@@ -18,12 +18,45 @@ All core functions accept and return values in these units. Degrees are converte
 
 Phase 1A expresses Cartesian state in an **abstract right-handed inertial frame** with a defined axis convention. No claim is made that the frame is GCRS/J2000, TEME, ECEF, or ITRS. Binding to a specific celestial or terrestrial frame is deferred to Phase 1B.
 
-## 3. Reference Tools
+## 3. Reference Tools and Datasets
 
-- **NASA GMAT (General Mission Analysis Tool):** Primary open-source reference for numerical orbit propagation, coordinate transformations, and maneuver $\Delta v$ (Phase 1B+).
-- **Vallado's *Fundamentals of Astrodynamics and Applications*, 4th ed.:** Textbook analytical relationships and test cases for COE $\leftrightarrow$ Cartesian, two-body motion, and orbital elements.
+### 3.1 Two-body propagation
+- **Analytical closed-form references:** circular-orbit radius/velocity relations, orbital-period return, vis-viva equation at apoapsis/periapsis.
 - **Bate, Mueller & White, *Fundamentals of Astrodynamics*:** Independent reference for two-body orbital relationships.
-- **Skyfield / JPL Horizons:** Reference for ephemeris and SGP4 validation (Phase 1B+).
+- **Conservation invariants:** specific orbital energy $\epsilon$, specific angular
+  momentum $\mathbf{h}$, and the eccentricity vector $\mathbf{e}_{vec}$.
+
+### 3.2 SGP4 / TLE
+- **Dataset:** `tests/propagation/data/SGP4-VER.TLE` and
+  `tests/propagation/data/tcppver.out`, vendored into the repository from the
+  `sgp4` Python distribution. These are the published verification element sets
+  and reference output for *"Revisiting SpaceTrack Report #3"*
+  (AIAA 2006-6753; Vallado, Lane and Hoots).
+- **Provenance:** the reference output was produced by the independent C++
+  SGP4 reference implementation (`testcpp.cpp`), not by the Python library or by
+  OrbitOps. Comparing against it therefore validates OrbitOps's parsing, epoch
+  handling, unit conventions and frame reporting — not the SGP4 algorithm
+  itself, which is delegated to the `sgp4` package.
+- **Coverage:** 28 well-formed element sets including near-Earth and deep-space
+  (period ≥ 225 min) orbits, plus 5 deliberately malformed entries used to
+  exercise error detection.
+- **Model configuration:** gravity constant `WGS-72` (`sgp4.api.WGS72`),
+  documented in ADR-002. The reference file's first data field is minutes since
+  the TLE epoch; fields 2–4 are position [km] and 5–7 velocity [km/s].
+
+### 3.3 Coordinate frames
+- **Astropy 8.0.3** native `TEME`, `GCRS` and `ITRS` frames and their
+  transformation graph (ADR-009). No custom frame mathematics.
+- **Independent physical checks:** Earth-rotation rate recovered from a
+  stationary-in-TEME velocity transformation; sidereal rotation over one hour;
+  GCRS and TEME confirmed **not** interchangeable.
+
+### 3.4 Other references
+- **NASA GMAT:** available for future high-fidelity propagation comparison.
+- **Vallado's *Fundamentals of Astrodynamics and Applications*, 4th ed.:** Textbook relationships for two-body motion and orbital elements.
+
+**No comparison against GMAT, Vallado's textbook or any other tool is claimed in
+this document unless an actual numerical comparison was performed and recorded.**
 
 ## 4. Numerical Methods
 
@@ -121,12 +154,117 @@ Deferred to Phase 3+ per ADR-005.
 - **Abstract inertial frame:** Phase 1A Cartesian outputs are frame-relative; no GCRS/J2000, TEME, ECEF, or ITRS binding (deferred to Phase 1B per ADR-008).
 - **No hard-coded Vallado/GMAT benchmark values** yet (UD-6 open).
 
-## 9. Actual Test Results (Phase 1A)
+## 9. Numerical Methods (Phase 2)
 
-- **79 tests passed**, 0 failed, 0 skipped.
+### 9.1 Two-body universal-variable propagation
+
+The universal anomaly $\chi$ is found by solving the Bate–Mueller–White
+universal Kepler equation:
+
+$$\sqrt{\mu}\,\Delta t = \frac{r_0 v_{r0}}{\sqrt{\mu}}\chi^2 C(z) + (1-\alpha r_0)\chi^3 S(z) + r_0\chi$$
+
+where $\alpha = 2/r_0 - v_0^2/\mu$ (= $1/a$), $z = \alpha\chi^2$, and $C(z)$, $S(z)$
+are the Stumpff functions:
+
+$$C(z)=\begin{cases}(1-\cos\sqrt{z})/z & z>0\\ 1/2 & z=0\\ (\cosh\sqrt{-z}-1)/(-z) & z<0\end{cases}\qquad
+S(z)=\begin{cases}(\sqrt{z}-\sin\sqrt{z})/z^{3/2} & z>0\\ 1/6 & z=0\\ (\sinh\sqrt{-z}-\sqrt{-z})/(-z)^{3/2} & z<0\end{cases}$$
+
+State reconstruction uses the Lagrange coefficients:
+
+$$f = 1-\frac{\chi^2}{r_0}C(z),\quad g = \Delta t-\frac{\chi^3}{\sqrt{\mu}}S(z),\quad
+\mathbf{r}=f\mathbf{r}_0+g\mathbf{v}_0$$
+$$\dot{f}=-\frac{\sqrt{\mu}\,\chi}{r\,r_0}(1-zS(z)),\quad \dot{g}=1-\frac{\chi^2}{r}C(z),\quad
+\mathbf{v}=\dot{f}\mathbf{r}_0+\dot{g}\mathbf{v}_0$$
+
+**Solver:** Newton iteration with a bisection fallback. Because
+$f(0)=-\sqrt{\mu}\Delta t$, the root always lies beyond zero on the side given by
+the sign of $\Delta t$; the bracket is therefore anchored at $\chi=0$ and grown
+geometrically until the residual changes sign. Newton starts from whichever
+bracket endpoint has the smaller residual, so a poor initial guess (notably for
+hyperbolic orbits) cannot stall the solve.
+
+**Convergence criteria:** the residual is deemed converged when
+$|f(\chi)| \le 10^{-11}\max(|\chi^3S(z)|, |r_0\chi|, |\sqrt{\mu}\Delta t|)$, or
+when the Newton step satisfies $|\Delta\chi| \le 10^{-12}\max(|\chi|,1)$.
+Non-convergence raises a visible `ValueError`; it is never silently ignored.
+Maximum 50 Newton iterations and 96 bracket-expansion steps.
+
+**Gravity constant:** `EARTH_MU_KM3_S2 = 398600.4418 km^3/s^2`
+(IERS/NASA GSFC). The SGP4 WGS-72 constant is never substituted.
+
+### 9.2 SGP4 / TLE
+
+- TLE parsing is fixed-column based (SATNUM, INTLDES, classification, epoch).
+- Checksum validation covers columns 1–68 only; appended verification columns
+  beyond column 69 are excluded.
+- Epoch conversion uses the standard two-digit year convention (57–99 → 1900s,
+  00–56 → 2000s) and fractional day-of-year.
+- Propagation uses the astropy high-precision `jd1`/`jd2` pair rather than a
+  collapsed single float, which was measured to reduce propagated position error
+  by roughly three orders of magnitude (from $2\times10^{-5}$ km to $7\times10^{-9}$ km).
+- Non-finite output with error code 0 is detected and raised as a decayed orbit.
+
+### 9.3 Time systems
+
+Built on `astropy.time.Time` and `TimeDelta`. No naive `datetime` arithmetic is
+used for precision-sensitive propagation. Leap seconds come from the astropy
+table; the split Julian Date uses astropy's `jd1`/`jd2` pair directly.
+
+### 9.4 Reference frames
+
+All transformations use `astropy.coordinates.TEME`, `GCRS` and `ITRS` with the
+epoch carried by the input `FramedState`. Position and velocity are transformed
+through `CartesianDifferential`. Missing or degraded IERS data is reported
+explicitly rather than silently ignored.
+
+## 11. Actual Test Results
+
+| Suite | Tests | Result |
+|-------|-------|--------|
+| `tests/core/` (Phase 1A regression) | 79 | All pass |
+| `tests/propagation/test_two_body.py` | 19 | All pass |
+| `tests/propagation/test_sgp4.py` | 27 | All pass |
+| `tests/time/test_time_systems.py` | 24 | All pass |
+| `tests/frames/test_transformations.py` | 20 | All pass |
+| `tests/test_state.py` | 10 | All pass |
+| **Total** | **179** | **0 failed, 0 skipped** |
+
 - `pytest`, `ruff check`, and `ruff format --check` all clean.
+- Tests require no network access; IERS auto-download is disabled (ADR-010).
 
-## 10. Unresolved Validation Decisions
+### 11.1 Measured numerical errors
 
-- **UD-5:** Define exact acceptance tolerances for atmospheric drag models once added in Phase 4 (deferred per ADR-006).
-- **UD-6:** Select specific Vallado/GMAT benchmark values and final tolerance thresholds for Phase 1A COE↔Cartesian comparisons.
+| Check | Measured error |
+|-------|----------------|
+| Two-body energy conservation (circular) | $2.5\times10^{-16}$ relative |
+| Two-body angular-momentum conservation (elliptical) | $1.7\times10^{-15}$ relative |
+| Two-body eccentricity-vector conservation (hyperbolic) | $6.2\times10^{-13}$ |
+| TEME→GCRS→TEME round-trip | $9.1\times10^{-13}$ km |
+| SGP4 vs published reference (position, worst case) | $<10^{-6}$ km (typically $7\times10^{-9}$ km) |
+| SGP4 vs published reference (velocity, worst case) | $<10^{-6}$ km/s |
+
+## 12. Known Limitations
+
+- **UT1 beyond the IERS prediction range is extrapolated, not flagged.** Astropy
+  continues to produce values at epochs where no predicted Earth-orientation
+  parameters exist. Such values carry no accuracy guarantee and are not detected
+  as out-of-range.
+- **SGP4 TLE predictions are mean-element fits.** Accuracy degrades away from the
+  element-set epoch; `SGp4Result` reports `tle_offset_seconds` and `age_days()`
+  so the caller can judge fitness. They are not operational ephemerides.
+- **IERS table epoch coverage.** The bundled `astropy-iers-data` release contains
+  final values to roughly 2026-10 and predictions beyond. Current
+  Earth-orientation data requires updating that package.
+- **Pre-1972 epochs** produce ERFA "dubious year" notices because the leap-second
+  table does not extend that far back; time-scale treatment at such epochs is
+  approximate.
+- **J2, drag, SRP and third-body perturbations are not implemented.** The two-body
+  propagator is restricted to a point-mass Earth.
+- **Frame transformations with high-precision accuracy depend on astropy's IERS
+  handling** and share its limitations.
+
+## 13. Unresolved Validation Decisions
+
+- **UD-5:** Define exact acceptance tolerances for atmospheric drag models once added (deferred per ADR-006).
+- **UD-6:** Select a Vallado *textbook* benchmark and GMAT comparison for COE↔Cartesian and numerical propagation (no such comparison has been performed yet).
+- **UD-7:** Decide whether to validate the two-body propagator against GMAT or JPL Horizons. Not performed; no claim is made.

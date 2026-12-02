@@ -3,9 +3,9 @@
 ## 1. Functional Requirements (MVP)
 
 ### 1.1 Astrodynamics & Orbit Propagation
-- **FR-1:** Propagate satellite states using Keplerian (two-body), J2-perturbed analytical/numerical, and SGP4 (TLE) models.
-- **FR-2:** Convert between Classical Orbital Elements (COE: $a, e, i, \Omega, \omega, \nu$) and Cartesian state vectors ($\mathbf{r}, \mathbf{v}$) in an abstract right-handed inertial frame (Phase 1A). Earth-fixed (ECEF/ITRS) and celestial (GCRS/J2000) frame conversions are deferred to Phase 1B.
-- **FR-3:** Support standard time scales (UTC, TAI, TT) and epoch conversions.
+- **FR-1:** Propagate satellite states using the two-body (Keplerian) universal-variable model and SGP4/TLE. J2-perturbed propagation is deferred.
+- **FR-2:** Convert between Classical Orbital Elements (COE: $a, e, i, \Omega, \omega, \nu$) and Cartesian state vectors ($\mathbf{r}, \mathbf{v}$) in an abstract right-handed inertial frame, and transform explicitly-framed states between TEME, GCRS and ITRS.
+- **FR-3:** Support standard time scales (UTC, TAI, TT, UT1) and epoch conversions with leap-second and Earth-orientation handling.
 
 ### 1.2 Mission Analysis
 - **FR-4:** Compute ground-station access windows (rise, max elevation, set times) given station lat/lon/alt and minimum elevation mask.
@@ -33,7 +33,7 @@
 
 | Area | In-Scope (MVP) | Out-of-Scope (Post-MVP) |
 | :--- | :--- | :--- |
-| **Force Models** | Two-body, J2, SGP4 | High-order gravity harmonics (EGM2008), atmospheric drag (NRLMSISE-00), SRP, third-body |
+| **Force Models** | Two-body, SGP4 (WGS-72) | J2 perturbation, high-order gravity harmonics (EGM2008), atmospheric drag (NRLMSISE-00), SRP, third-body |
 | **Maneuvers** | Impulsive $\Delta v$ (Hohmann, plane change) | Finite-burn/low-thrust optimization, Lambert targeting |
 | **Operations** | Single-satellite analysis, single/multi-station access | Constellation scheduling, automated collision avoidance |
 | **Data** | Manual TLE/COE input, local JSON/CSV | Live telemetry ingestion, CCSDS/XTCE parsing, ground-station hardware links |

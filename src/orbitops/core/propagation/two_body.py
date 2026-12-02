@@ -17,9 +17,13 @@ Stumpff functions:
 
 Universal Kepler equation (solved for the universal anomaly x):
 
-    f(x) = x**3 * S(z) + A * x**2 * C(z) + A * r0 * x - sqrt(mu) * dt
+    sqrt(mu) * dt = A * x**2 * C(z) + (1 - alpha * r0) * x**3 * S(z) + r0 * x
+
     where z = alpha * x**2, alpha = 2/|r0| - |v0|**2/mu (= 1/a),
           A = r0 * v_r0 / sqrt(mu)
+
+    f(x) = A * x**2 * C(z) + (1 - alpha * r0) * x**3 * S(z) + r0 * x
+           - sqrt(mu) * dt
 
 Position and velocity at time dt are recovered from the Lagrange
 coefficients:
@@ -45,10 +49,10 @@ assumes GCRS/J2000, TEME, or any other specific frame.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
-from ..state_vectors import StateVector, cross_product, dot_product, state_vector_magnitude
+from ..state_vectors import StateVector, dot_product, state_vector_magnitude
 
 __all__ = [
     "TwoBodyPropagator",
@@ -56,12 +60,29 @@ __all__ = [
     "propagate_two_body",
 ]
 
-# Convergence tolerance on the universal anomaly (dimensionless, in sqrt(km)).
+# Relative convergence tolerance on the universal anomaly x [sqrt(km)].
 _X_TOL: float = 1e-12
-# Maximum Newton iterations.
+# Maximum Newton iterations before declaring non-convergence.
 _MAX_ITER: int = 50
-# Bracketing safeguard: expand the search interval by this factor.
+# Maximum geometric bracket-expansion steps before declaring non-convergence.
+_MAX_BRACKET: int = 96
+# Bracketing safeguard: geometric expansion factor per step.
 _BRACKET_EXPAND: float = 2.0
+# Relative tolerance on the universal Kepler residual.
+_F_TOL: float = 1e-11
+
+
+def _residual_tolerance(x: float, dt: float, r0: float, alpha: float, mu: float) -> float:
+    """Scale-aware absolute tolerance on the residual f(x) [km^(3/2)].
+
+    The tolerance is relative to the magnitude of the dominant terms so that
+    the criterion is invariant to the size of the orbit and the propagation
+    span.
+    """
+    z = alpha * x * x
+    lhs = abs(x * x * x * _stumpff_s(z)) + abs(r0 * x)
+    rhs = abs(math.sqrt(mu) * dt)
+    return _F_TOL * max(lhs, rhs, 1e-30)
 
 
 def _stumpff_c(z: float) -> float:
@@ -76,7 +97,7 @@ def _stumpff_c(z: float) -> float:
 def _stumpff_s(z: float) -> float:
     """Stumpff S function."""
     if z > 1e-12:
-        return (math.sqrt(z) - math.sin(math.sqrt(z))) / (z ** 1.5)
+        return (math.sqrt(z) - math.sin(math.sqrt(z))) / (z**1.5)
     if z < -1e-12:
         return (math.sinh(math.sqrt(-z)) - math.sqrt(-z)) / ((-z) ** 1.5)
     return 1.0 / 6.0
@@ -94,7 +115,8 @@ def _kepler_residual(
     z = alpha * x * x
     cz = _stumpff_c(z)
     sz = _stumpff_s(z)
-    lhs = x * x * x * sz + (r0 * vr0 / math.sqrt(mu)) * x * x * cz + r0 * x
+    a_radial = r0 * vr0 / math.sqrt(mu)
+    lhs = a_radial * x * x * cz + (1.0 - alpha * r0) * x * x * x * sz + r0 * x
     return lhs - math.sqrt(mu) * dt
 
 
@@ -119,10 +141,10 @@ def _kepler_residual_prime(
         dsz_dz = 0.0
     dcz_dx = dcz_dz * 2.0 * alpha * x
     dsz_dx = dsz_dz * 2.0 * alpha * x
+    a_radial = r0 * vr0 / math.sqrt(mu)
     return (
-        3.0 * x * x * sz + x * x * x * dsz_dx
-        + 2.0 * (r0 * vr0 / math.sqrt(mu)) * x * cz
-        + (r0 * vr0 / math.sqrt(mu)) * x * x * dcz_dx
+        (1.0 - alpha * r0) * (3.0 * x * x * sz + x * x * x * dsz_dx)
+        + a_radial * (2.0 * x * cz + x * x * dcz_dx)
         + r0
     )
 
@@ -193,19 +215,14 @@ class TwoBodyPropagator:
             raise ValueError("Initial velocity magnitude must be positive.")
 
         vr0 = dot_product(r0_km, v0_km_s) / r0
+        # alpha = 1/a; elliptic > 0, parabolic = 0, hyperbolic < 0.
         alpha = 2.0 / r0 - (v0 * v0) / mu
-
-        # Reciprocal of semi-major axis; used only for diagnostics, never to
-        # reject parabolic (alpha == 0) or hyperbolic (alpha < 0) states.
-        a_km = 1.0 / alpha if alpha > 0.0 else float("nan")
 
         # Initial guess for the universal anomaly x.
         x = self._initial_guess(alpha, dt_seconds, r0, vr0, mu)
 
         # Safeguarded Newton solve with bisection fallback.
-        x, iterations, converged = self._solve_universal_anomaly(
-            x, dt_seconds, r0, vr0, alpha, mu
-        )
+        x, iterations, converged = self._solve_universal_anomaly(x, dt_seconds, r0, vr0, alpha, mu)
         if not converged:
             raise ValueError(
                 "Universal Kepler solver failed to converge within "
@@ -238,8 +255,12 @@ class TwoBodyPropagator:
 
         return PropagationResult(
             state=StateVector(
-                x=r_vec[0], y=r_vec[1], z=r_vec[2],
-                vx=v_vec[0], vy=v_vec[1], vz=v_vec[2],
+                x=r_vec[0],
+                y=r_vec[1],
+                z=r_vec[2],
+                vx=v_vec[0],
+                vy=v_vec[1],
+                vz=v_vec[2],
             ),
             epoch=dt_seconds,
             mu=mu,
@@ -279,52 +300,66 @@ class TwoBodyPropagator:
         alpha: float,
         mu: float,
     ) -> tuple[float, int, bool]:
-        """Safeguarded Newton solve with bisection fallback."""
-        x = x0
-        # Determine the sign of dt so the bracket straddles the root.
+        """Safeguarded Newton solve with bisection fallback.
+
+        The residual is strictly increasing in x for every conic type
+        because S(z) > 0 for all z. That monotonicity is used to bracket the
+        root by expanding geometrically outward from the initial guess in
+        whichever direction the residual changes sign, so a poor initial
+        guess cannot cause a false non-convergence.
+        """
         direction = 1.0 if dt >= 0.0 else -1.0
         x = abs(x0) * direction
 
-        f_prev = _kepler_residual(x, dt, r0, vr0, alpha, mu)
-        if abs(f_prev) <= _X_TOL * max(1.0, abs(dt)):
+        def residual(xx: float) -> float:
+            return _kepler_residual(xx, dt, r0, vr0, alpha, mu)
+
+        f = residual(x)
+        if abs(f) <= _residual_tolerance(x, dt, r0, alpha, mu):
             return x, 0, True
 
-        # Expand a bracket around the initial guess.
-        x_lo, x_hi = x, x + direction * _BRACKET_EXPAND
-        f_lo = _kepler_residual(x_lo, dt, r0, vr0, alpha, mu)
-        f_hi = _kepler_residual(x_hi, dt, r0, vr0, alpha, mu)
-        for _ in range(20):
-            if f_lo * f_hi <= 0.0:
+        # Bracket the root. f(0) = -sqrt(mu)*dt, so the root always lies
+        # beyond zero on the side given by the sign of dt. That gives an
+        # exact finite anchor at x = 0, from which the other bound is grown
+        # geometrically until the residual changes sign.
+        f_zero = -math.sqrt(mu) * dt
+        x_hi = direction * max(abs(x), 1.0)
+        x_lo = 0.0
+        f_lo = f_zero
+        for _ in range(_MAX_BRACKET):
+            f_hi = residual(x_hi)
+            if f_hi * f_lo <= 0.0:
                 break
-            x_lo, x_hi = x_hi, x_hi + direction * _BRACKET_EXPAND
-            f_lo, f_hi = f_hi, _kepler_residual(x_hi, dt, r0, vr0, alpha, mu)
+            x_lo, f_lo = x_hi, f_hi
+            x_hi *= _BRACKET_EXPAND
         else:
             return x, 0, False
 
-        # Newton iterations safeguarded by the bracket.
-        x_newton = x
+        # Start Newton from the bracket endpoint with the smaller residual so a poor
+        # initial guess (e.g. a large hyperbolic guess) cannot stall the solve.
+        x_newton = x_lo if abs(f_lo) <= abs(f_hi) else x_hi
         for iteration in range(1, _MAX_ITER + 1):
-            f_val = _kepler_residual(x_newton, dt, r0, vr0, alpha, mu)
-            if abs(f_val) <= _X_TOL * max(1.0, abs(dt)):
+            f_val = residual(x_newton)
+            if abs(f_val) <= _residual_tolerance(x_newton, dt, r0, alpha, mu):
                 return x_newton, iteration, True
             f_prime = _kepler_residual_prime(x_newton, r0, vr0, alpha, mu)
-            if f_prime == 0.0:
-                break
-            x_trial = x_newton - f_val / f_prime
-            # Safeguard: keep the trial inside the bracket.
+            x_trial = x_newton - f_val / f_prime if f_prime != 0.0 else None
             lo, hi = (x_lo, x_hi) if x_lo < x_hi else (x_hi, x_lo)
-            if not (lo <= x_trial <= hi):
-                x_trial = 0.5 * (lo + hi)  # bisection step
-            x_newton = x_trial
-            # Update bracket.
-            f_trial = _kepler_residual(x_newton, dt, r0, vr0, alpha, mu)
+            if x_trial is None or not (lo < x_trial < hi):
+                x_trial = 0.5 * (lo + hi)  # bisection fallback
+            f_trial = residual(x_trial)
             if f_lo * f_trial <= 0.0:
-                x_hi, f_hi = x_newton, f_trial
+                x_hi, f_hi = x_trial, f_trial
             else:
-                x_lo, f_lo = x_newton, f_trial
+                x_lo, f_lo = x_trial, f_trial
+            # Convergence on the Newton step size, scale-relative.
+            if abs(x_trial - x_newton) <= _X_TOL * max(abs(x_trial), 1.0):
+                return x_trial, iteration, True
+            x_newton = x_trial
 
-        f_final = _kepler_residual(x_newton, dt, r0, vr0, alpha, mu)
-        converged = abs(f_final) <= _X_TOL * max(1.0, abs(dt))
+        f_final = residual(x_newton)
+        tol = _residual_tolerance(x_newton, dt, r0, alpha, mu)
+        converged = abs(f_final) <= tol
         return x_newton, _MAX_ITER, converged
 
 

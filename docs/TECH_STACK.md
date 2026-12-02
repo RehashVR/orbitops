@@ -6,10 +6,20 @@
 
 ## 2. Astrodynamics & Scientific Computing
 - **NumPy:** Numerical computation and linear algebra.
-- **Astropy:** Time systems (UTC, TAI, TT). Accepted per ADR-001. Coordinate-frame transformations (GCRS/J2000, ECEF/ITRS) are deferred to Phase 1B; Phase 1A uses an abstract right-handed inertial frame.
-- **Python `sgp4`:** TLE-based SGP4 propagation. Accepted per ADR-002 (implementation deferred to Phase 1B+).
+- **Astropy 8.0.3+:** Time systems (UTC, TAI, TT, UT1) and coordinate-frame transformations. Accepted per ADR-001 and ADR-009. Astropy provides native `TEME`, `GCRS` and `ITRS` frames; no custom precession, nutation, Earth-rotation or polar-motion mathematics is implemented in OrbitOps.
+- **astropy-iers-data:** Bundled IERS Earth-orientation table. Automatic download is disabled per ADR-010 so that operation and tests do not require network access.
+- **Python `sgp4` 2.27+:** TLE-based SGP4/SDP4 propagation. Accepted per ADR-002 and implemented in Phase 2 with the WGS-72 gravity constant.
 - *Note:* `poliastro` is unmaintained upstream; avoided as a black-box dependency.
 - *Alternative:* **Orekit** (Java via `orekit-jpype`)—industry-grade, but adds JVM complexity to an MVP.
+
+## 2a. Gravity models
+| Model | Constant | Used by |
+|-------|----------|---------|
+| **WGS-72** | `398600.8 km^3/s^2` (via `sgp4.api.WGS72`) | SGP4/SDP4 — the model the SGP4 theory was fitted to. The documented default. |
+| **IERS / NASA GSFC** | `398600.4418 km^3/s^2` (`constants.EARTH_MU_KM3_S2`) | The OrbitOps universal-variable two-body propagator. |
+
+These are **not interchangeable**. Each propagator exposes which constant it uses
+and never silently substitutes one for the other.
 
 ## 3. Data Validation & Serialization
 - **Pydantic v2:** Strict schema validation for orbital states, maneuver inputs, and AI tool-call contracts.

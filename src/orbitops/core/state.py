@@ -23,7 +23,6 @@ Unit convention (project-wide, ADR-007):
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
 
 from astropy.time import Time
 
@@ -39,8 +38,7 @@ __all__ = ["FramedState", "VALID_FRAMES"]
 def _validate_frame(frame: str) -> str:
     if frame not in _VALID_FRAMES:
         raise ValueError(
-            f"Unknown reference frame '{frame}'. "
-            f"Valid frames: {', '.join(_VALID_FRAMES)}."
+            f"Unknown reference frame '{frame}'. Valid frames: {', '.join(_VALID_FRAMES)}."
         )
     return frame
 
@@ -138,11 +136,7 @@ class FramedState:
         )
 
     def __repr__(self) -> str:
-        return (
-            f"FramedState(frame={self.frame!r}, "
-            f"epoch={self.epoch.isot}, "
-            f"model={self.model!r})"
-        )
+        return f"FramedState(frame={self.frame!r}, epoch={self.epoch.isot}, model={self.model!r})"
 
 
 VALID_FRAMES: tuple[str, ...] = _VALID_FRAMES

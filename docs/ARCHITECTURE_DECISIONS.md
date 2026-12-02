@@ -197,15 +197,84 @@
 
 ---
 
+## ADR-009: TEME is provided natively by Astropy (no custom frame mathematics)
+
+**Status:** Accepted — *supersedes the handwritten TEME↔GCRS equation-of-the-equinoxes implementation written during early Phase 2 work.*
+**Phase:** 2
+
+**Decision:** Use `astropy.coordinates.TEME` and the astropy transformation graph for
+TEME↔GCRS↔ITRS conversions. No custom precession, nutation, equation-of-the-equinoxes,
+Earth-rotation or polar-motion mathematics is implemented in OrbitOps.
+
+**Rationale:**
+- Astropy 8.0.3 provides a native `TEME` frame and validated TEME↔GCRS and
+  TEME↔ITRS transformations, including velocity (Cartesian differential) handling.
+- The earlier handwritten TEME↔TETE equation-of-the-equinoxes conversion was
+  duplicating work that astropy now performs correctly, and it was never
+  independently validated.
+- OrbitOps must not implement celestial/terrestrial frame mathematics that the
+  selected library already provides.
+
+**Trade-offs:**
+- Dependent on the astropy version supplying `TEME`; the requirement is
+  `astropy>=8.0.3` in `pyproject.toml`.
+- If a future astropy release changes the TEME transformation path, the frame
+  tests in `tests/frames/` will catch a behavioural change.
+
+**Consequences:**
+- `frames/transformations.py` now delegates every transformation to astropy and
+  only supplies frame validation, epoch propagation, differential handling and
+  error reporting.
+- `equation_of_equinoxes` and the hand-written IAU fundamental-argument code were
+  **deleted**, not retained. Code is not kept merely because it already exists.
+- Verified: TEME→GCRS→TEME round-trip agrees to `1.8e-12` km.
+
+**Revisit trigger:** Astropy dropping or materially altering the TEME frame.
+
+---
+
+## ADR-010: IERS network access disabled for reproducible offline operation
+
+**Status:** Accepted  
+**Phase:** 2
+
+**Decision:** Set `astropy.utils.iers.Conf.auto_download = False` at import of
+`orbitops.core.time`, and rely on the bundled `astropy-iers-data` package.
+
+**Rationale:**
+- Ordinary tests and operation must not require a live network connection.
+- Automatic downloads make results depend on when and where code runs.
+- The bundled IERS table covers the epochs used by the verification tests.
+
+**Trade-offs:**
+- The bundled table contains final values to roughly 2026-10 and predictions
+  beyond; beyond that astropy **extrapolates** Earth-orientation parameters
+  instead of raising. Predicted/extrapolated UT1 carries no accuracy guarantee.
+- Users needing current Earth-orientation data must install an updated
+  `astropy-iers-data` release or explicitly refresh the table.
+
+**Consequences:**
+- `IERS_DATA_AVAILABLE` and `iers_status()` report availability explicitly.
+- UT1 conversion raises a `RuntimeError` when data is unavailable; it never
+  silently substitutes UTC.
+- Out-of-range epochs are **not** silently flagged, which is documented as a
+  known limitation.
+
+**Revisit trigger:** A need for current (as-run-date) Earth-orientation data.
+
+---
+
 ## Summary of Decisions
 
 | ADR | Decision | Status | Phase |
 |-----|----------|--------|-------|
-| ADR-001 | Astropy for time systems & coordinate frames | Accepted | 1A |
-| ADR-002 | Python `sgp4` for TLE-based SGP4 propagation (deferred implementation) | Accepted | 1B+ |
-| ADR-003 | Typer for initial CLI (deferred implementation) | Accepted | 2+ |
+| ADR-001 | Astropy for time systems & coordinate frames | Accepted | 1A (time), 2 (frames) |
+| ADR-002 | Python `sgp4` for TLE-based SGP4 propagation | Accepted | 2 |
+| ADR-003 | Typer for initial CLI (deferred implementation) | Accepted | later |
 | ADR-004 | FastAPI deferred | Accepted | 4+ |
 | ADR-005 | LLM provider deferred | Accepted | 3+ |
 | ADR-006 | Atmospheric drag tolerances deferred | Accepted | 4+ |
 | ADR-007 | Project-wide unit convention (km, km/s, s, km^3/s^2, rad) | Accepted | 1A |
 | ADR-008 | Coordinate-frame convention: abstract right-handed inertial frame | Accepted | 1A |
+| ADR-009 | TEME is native to astropy; no custom frame mathematics | Accepted | 2 |
+| ADR-010 | IERS network access disabled for offline reproducibility | Accepted | 2 |

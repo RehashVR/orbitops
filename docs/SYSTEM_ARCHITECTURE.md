@@ -35,10 +35,11 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
                                   |
                                   v
 +-------------------------------------------------------------------+
-|                     Astrodynamics Core Engine                     |
-|  - Orbit Propagators (Keplerian; J2/SGP4 deferred to Phase 1B)       |
-|  - Frame & Time Transformations (abstract inertial frame, UTC/TT)    |
-|  - State Conversions (COE <-> Cartesian)                             |
+|                      Astrodynamics Core Engine                     |
+|  - Orbit Propagators (two-body universal-variable, SGP4)           |
+|  - Frame & Time Transformations (TEME / GCRS / ITRS, UTC-TT-UT1)   |
+|  - State Conversions (COE <-> Cartesian)                            |
+|  - FramedState (frame + epoch + model + provenance metadata)       |
 +-------------------------------------------------------------------+
 ```
 
@@ -68,7 +69,7 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
 1. **User Input:** *"When is ISS visible from Madrid tonight above 10 degrees?"*
 2. **AI Orchestration:** Extracts target (`ISS` / TLE), ground station (`Madrid`, lat/lon/alt), elevation mask (`10 deg`), and time window.
 3. **Validation:** Mission Analysis Service validates coordinates, epoch, and TLE format.
-4. **Deterministic Execution:** Core Engine propagates via the two-body (Keplerian) model in an abstract right-handed inertial frame and finds elevation/geometry quantities; Earth-fixed frame transforms (ECI -> ECEF -> Topocentric) are deferred to Phase 1B.
+4. **Deterministic Execution:** Core Engine propagates the state with an explicitly declared model (two-body universal-variable or SGP4), preserving the input reference frame; frame transforms (TEME/GCRS/ITRS) are applied only through the frames API with explicit epochs.
 5. **Structured Output:** Service returns exact AOS/LOS timestamps, max elevation, and azimuths.
 6. **AI Synthesis:** AI formats the table and notes SGP4/TLE accuracy limitations.
 
@@ -77,10 +78,12 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
 All architectural decisions are documented in `docs/ARCHITECTURE_DECISIONS.md`:
 
 - **ADR-001:** Astropy for time systems & coordinate-frame transformations.
-- **ADR-002:** Python `sgp4` for TLE-based SGP4 propagation (implementation deferred).
+- **ADR-002:** Python `sgp4` for TLE-based SGP4 propagation.
 - **ADR-003:** Typer for the initial CLI interface (implementation deferred).
 - **ADR-004:** FastAPI deferred until required.
 - **ADR-005:** LLM provider selection deferred until AI integration.
 - **ADR-006:** Atmospheric drag tolerances deferred until the relevant development phase.
+- **ADR-009:** TEME is native to astropy; no custom frame mathematics.
+- **ADR-010:** IERS network access disabled for offline reproducibility.
 
-No unresolved architectural decisions remain for Phase 1A.
+Phase 2 propagators cannot exchange incompatible states without explicit frame and model information: `FramedState` carries the frame, epoch, propagation model and provenance, and frame transformations reject states whose frame label does not match the expected source frame.

@@ -16,9 +16,29 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 4. **Modularity & Testability:** Clear boundaries between the astrodynamics core, mission-analysis services, AI orchestration layer, and user interface.
 5. **Student-Achievable MVP:** Scoped so an aerospace engineering student can build, validate, and extend the core platform without enterprise infrastructure.
 
+## Current Implementation Status
+
+**Phase 2 (Orbit Propagation and Reference Frames) — implemented and tested.**
+
+| Capability | Status | Validation |
+|------------|--------|------------|
+| Classical Orbital Element ↔ Cartesian conversion | Implemented, tested | 79 Phase 1A tests |
+| Two-body universal-variable propagation (elliptic, parabolic, hyperbolic) | Implemented, tested | Conservation invariants + analytical references |
+| SGP4/TLE propagation (WGS-72) | Implemented, tested | Vallado AIAA 2006-6753 verification vectors |
+| Time systems (UTC, TAI, TT, UT1) | Implemented, tested | Leap-second history, split Julian Date |
+| Reference frames (TEME, GCRS, ITRS) | Implemented, tested | Round-trip + physical rotation checks |
+| Framed state with frame/epoch provenance | Implemented, tested | Metadata enforcement tests |
+| J2 perturbation, drag, SRP | Not implemented | Deferred |
+| Ground-station visibility, eclipse, maneuver planning | Not implemented | Deferred |
+| AI copilot | Not implemented | Deferred (no LLM dependencies) |
+
+> **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides.
+
 ## Intended Capabilities
 
-- **Orbit Propagation & State Conversion:** Two-body (Keplerian) propagation; conversions between Classical Orbital Elements (COE) and Cartesian state vectors in an abstract inertial frame. (J2-perturbed and SGP4 propagation are deferred to Phase 1B.)
+- **Orbit Propagation & State Conversion:** Two-body (Keplerian) and SGP4 propagation; conversions between Classical Orbital Elements (COE) and Cartesian state vectors in explicit reference frames.
+- **Reference Frames:** TEME, GCRS and ITRS transformations with position and velocity.
+- **Time Systems:** UTC, TAI, TT and UT1 handling with leap seconds and high-precision split Julian Dates.
 - **Mission Geometry & Access Analysis:** Ground-station visibility passes (elevation/azimuth masks), eclipse/sunlight intervals, and ground-track generation.
 - **Maneuver & Delta-V Planning:** Hohmann/bi-elliptic transfers, plane changes, and station-keeping budget estimates.
 - **AI Mission Copilot:** Natural-language query interface that invokes deterministic tools, cites exact numerical outputs, and explains orbital mechanics trade-offs.

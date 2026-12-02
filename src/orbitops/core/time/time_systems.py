@@ -26,10 +26,9 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass
-import math
 
 from astropy.time import Time, TimeDelta
-from astropy.utils.iers import Conf, IERS, IERSRangeError
+from astropy.utils.iers import IERS, Conf, IERSRangeError
 
 __all__ = [
     "TimeScale",
@@ -153,24 +152,25 @@ def seconds_between(earlier: Time, later: Time) -> float:
 
 
 def split_julian_date(time_obj: Time) -> tuple[float, float]:
-    """Return the Julian Date split into (integer part, fractional part).
+    """Return the Julian Date as astropy's high-precision ``(jd1, jd2)``.
 
-    Using the split form avoids the loss of precision that occurs when a
-    high-precision epoch is collapsed into a single floating-point Julian
-    Date. This is the form appropriate for feeding SGP4, which is sensitive
-    to Julian Date rounding.
+    Astropy maintains the two-part Julian Date so that ``jd1 + jd2`` retains
+    far more precision than a single floating-point ``jd``. Computing
+    ``floor(jd)`` / ``jd - floor(jd)`` would first collapse the value into one
+    float and destroy roughly three orders of magnitude of epoch precision,
+    which propagates directly into propagated state error. The astropy pair is
+    therefore returned directly.
+
+    Note that ``jd1`` is astropy's epoch-aligned integer (J2000-based) and
+    ``jd2`` may be negative; the pair is not an integer-day split.
 
     Args:
         time_obj: An astropy ``Time`` in any scale.
 
     Returns:
-        A ``(jd_integer, jd_fraction)`` pair such that ``jd_integer +
-        jd_fraction`` is the Julian Date.
+        A ``(jd1, jd2)`` pair such that ``jd1 + jd2`` is the Julian Date.
     """
-    jd = time_obj.jd
-    jd_integer = math.floor(jd)
-    jd_fraction = jd - jd_integer
-    return jd_integer, jd_fraction
+    return float(time_obj.jd1), float(time_obj.jd2)
 
 
 def time_bundle(utc_time: Time) -> TimeBundle:
