@@ -1,0 +1,47 @@
+# Project Scope
+
+## 1. Functional Requirements (MVP)
+
+### 1.1 Astrodynamics & Orbit Propagation
+- **FR-1:** Propagate satellite states using Keplerian (two-body), J2-perturbed analytical/numerical, and SGP4 (TLE) models.
+- **FR-2:** Convert between Classical Orbital Elements (COE: $a, e, i, \Omega, \omega, \nu$) and Cartesian state vectors ($\mathbf{r}, \mathbf{v}$) in an abstract right-handed inertial frame (Phase 1A). Earth-fixed (ECEF/ITRS) and celestial (GCRS/J2000) frame conversions are deferred to Phase 1B.
+- **FR-3:** Support standard time scales (UTC, TAI, TT) and epoch conversions.
+
+### 1.2 Mission Analysis
+- **FR-4:** Compute ground-station access windows (rise, max elevation, set times) given station lat/lon/alt and minimum elevation mask.
+- **FR-5:** Compute basic maneuver $\Delta v$ budgets (Hohmann transfer, inclination change, combined plane/altitude change).
+- **FR-6:** Generate sub-satellite ground tracks (latitude, longitude, altitude over time).
+
+### 1.3 AI-Assisted Operations Layer
+- **FR-7:** Accept natural-language mission queries and map them to structured, deterministic astrodynamics tool calls.
+- **FR-8:** Present numerical results with units, reference frames, and assumptions explicitly stated.
+- **FR-9:** Refuse or flag requests that exceed model fidelity (e.g., high-precision conjunction assessment using two-body propagation).
+
+### 1.4 Interface & Reproducibility
+- **FR-10:** Expose core capabilities via a clean CLI and/or local web UI.
+- **FR-11:** Export simulation configurations and results (JSON/CSV) for reproducibility.
+
+## 2. Non-Functional Requirements
+
+- **NFR-1 (Determinism):** Identical inputs and configurations must produce bit-identical or machine-precision-identical numerical outputs.
+- **NFR-2 (Accuracy):** Numerical propagators must meet defined tolerances against reference tools (see [ENGINEERING_VALIDATION.md](ENGINEERING_VALIDATION.md)).
+- **NFR-3 (Modularity):** Astrodynamics core must have zero dependency on AI/LLM libraries.
+- **NFR-4 (Testability):** Core physics functions must be unit-tested with automated regression suites.
+- **NFR-5 (Safety & Honesty):** No claims of flight qualification or real-time spacecraft commanding.
+
+## 3. MVP Boundaries (In-Scope vs. Out-of-Scope)
+
+| Area | In-Scope (MVP) | Out-of-Scope (Post-MVP) |
+| :--- | :--- | :--- |
+| **Force Models** | Two-body, J2, SGP4 | High-order gravity harmonics (EGM2008), atmospheric drag (NRLMSISE-00), SRP, third-body |
+| **Maneuvers** | Impulsive $\Delta v$ (Hohmann, plane change) | Finite-burn/low-thrust optimization, Lambert targeting |
+| **Operations** | Single-satellite analysis, single/multi-station access | Constellation scheduling, automated collision avoidance |
+| **Data** | Manual TLE/COE input, local JSON/CSV | Live telemetry ingestion, CCSDS/XTCE parsing, ground-station hardware links |
+| **UI** | CLI + lightweight 2D/3D web dashboard | Real-time mission control room displays |
+
+## 4. Future Capabilities
+
+- High-fidelity numerical propagation (Cowell's method with RK45/DOP853, drag, SRP, lunar/solar perturbations).
+- Conjunction screening (CDM parsing, probability of collision $P_c$).
+- Multi-satellite constellation coverage and revisit-time optimization.
+- Orbit determination (batch least-squares / EKF) from simulated tracking data.

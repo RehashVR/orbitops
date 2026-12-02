@@ -1,0 +1,35 @@
+[project]
+name = "orbitops"
+version = "0.1.0"
+description = "Deterministic Astrodynamics Core Engine for orbital mechanics and satellite mission analysis"
+authors = [
+    { name = "AeroForge", email = "rehas@example.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "astropy>=8.0.3",
+    "numpy>=2.5.5",
+    "sgp4>=2.27",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.29,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C4"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["orbitops"]

@@ -1,0 +1,211 @@
+# Architecture Decision Records
+
+## ADR-001: Time Systems and Coordinate-Frame Transformations
+
+**Status:** Accepted  
+**Phase:** 1A (time), 1B (celestial/earth-fixed frames)
+
+**Decision:** Use **Astropy** for time systems (UTC, TAI, TT). Phase 1A expresses Cartesian state in an **abstract right-handed inertial frame** with a defined axis convention; actual GCRS/J2000, ECEF/ITRS, and geodetic coordinate-frame transformations are deferred to Phase 1B.
+
+**Rationale:**
+- Astropy provides authoritative, well-tested implementations of standard time scales, which is essential for reproducibility and numerical accuracy.
+- Deferring celestial/earth-fixed frame transformations keeps Phase 1A focused on the deterministic two-body foundation and avoids coupling the core to a specific frame realization before it is needed.
+- It integrates naturally with NumPy and the rest of the Python scientific stack.
+- Aligns with the established TECH_STACK.md decision to prefer `astropy` + `sgp4` + custom validated core modules over unmaintained alternatives like `poliastro`.
+
+**Trade-offs:**
+- Adds a dependency on Astropy (a larger scientific package), justified because time-scale correctness is foundational.
+- No GCRS/ECEF/geodetic transformations exist in Phase 1A; clients work in the abstract inertial frame until Phase 1B.
+
+**Consequences:**
+- All time-scale conversions use `astropy.time.Time` (introduced when time handling is needed in Phase 1B+).
+- Phase 1A Cartesian state vectors are expressed in an abstract right-handed inertial frame, not a specific realization such as GCRS/J2000 or TEME.
+- All coordinate-frame transformations route through `astropy.coordinates` in Phase 1B.
+- This decision is revisited if licensing, installation size, or version-stability issues arise.
+
+**Revisit trigger:** Maintenance or compatibility issues with Astropy in the target environment.
+
+---
+
+## ADR-007: Project-Wide Unit Convention
+
+**Status:** Accepted  
+**Phase:** 1A
+
+**Decision:** Formalize the following project-wide core unit convention:
+
+| Quantity | Unit |
+|----------|------|
+| Position | kilometres (km) |
+| Velocity | kilometres per second (km/s) |
+| Time | seconds (s) |
+| Gravitational parameter | kilometres cubed per second squared (km^3/s^2) |
+| Angles | radians (rad) |
+
+**Rationale:**
+- Astrodynamics convention (Vallado, Bate-Mueller-White) uses km, km/s, s, km^3/s^2, with angles in radians internally and degrees at user interfaces.
+- Using kilometres avoids the very large/small numbers of SI metres for orbital-scale problems, improving numerical conditioning.
+- Radians are the natural unit for all trigonometric computation and avoid repeated degree/radian conversion factors in the core.
+- A single, documented convention prevents unit-confusion bugs across the core, services, and CLI layers.
+
+**Trade-offs:**
+- External tools and SI-based engineering modules (e.g., those using metres, m/s, or degrees) require explicit conversion at the interface boundary.
+- Degrees are convenient for users but are converted to radians at the interface layer, never stored internally.
+
+**Consequences:**
+- All core functions accept and return km, km/s, s, km^3/s^2, and radians.
+- `constants.py` documents the authoritative Earth constants in these units.
+- Explicit conversions are required when interfacing with SI-based engineering modules or external tools.
+- This replaces any earlier "SI-internal" framing; the core is km-based, not metre-based.
+
+**Revisit trigger:** A requirement to interoperate natively with SI-metre-based external software.
+
+---
+
+## ADR-008: Coordinate-Frame Convention for Phase 1A
+
+**Status:** Accepted  
+**Phase:** 1A
+
+**Decision:** Describe the Cartesian reference basis as an **abstract right-handed inertial frame** with a defined axis convention. Do not claim the frame is GCRS/J2000, TEME, ECEF, or ITRS.
+
+**Rationale:**
+- Phase 1A implements only the two-body (Keplerian) foundation and COE<->Cartesian conversions, which are frame-agnostic up to a choice of inertial basis.
+- Claiming GCRS/J2000 would require implementing precession-nutation, frame bias, and earth-orientation parameters that belong to Phase 1B.
+- An abstract inertial frame keeps the core testable, deterministic, and independent of any specific celestial-terrestrial frame realization.
+
+**Trade-offs:**
+- Results cannot be directly compared to real-world ephemerides expressed in GCRS/TEME until Phase 1B frame transformations are implemented.
+- Users must treat Phase 1A Cartesian outputs as frame-relative until the frame is bound in Phase 1B.
+
+**Consequences:**
+- `state_vectors.py` and `transformations.py` document an abstract right-handed inertial frame.
+- No GCRS, TEME, ITRS, or ECEF transformations are implemented in Phase 1A.
+- Frame binding (GCRS/J2000, ECEF/ITRS, geodetic) is deferred to Phase 1B.
+
+**Revisit trigger:** Start of Phase 1B frame-transformation work.
+
+---
+
+
+## ADR-002: TLE-Based SGP4 Propagation
+
+**Status:** Accepted  
+**Phase:** 1A (library selection deferred; not implemented until Phase 1B+)
+
+**Decision:** Use the Python `sgp4` package for TLE-based SGP4 propagation.
+
+**Rationale:**
+- The `sgp4` package is a widely used, well-tested implementation of the SGP4/SDP4 algorithms.
+- It provides standard orbital elements (inclination, RAAN, eccentricity, argument of perigee, mean anomaly, mean motion) in a directly usable form.
+- Aligns with TECH_STACK.md which recommends `sgp4` for lightweight, accurate SGP4 propagation.
+
+**Trade-offs:**
+- SGP4 propagation is deferred to Phase 1B+ per the Phase 1A scope (which covers only the two-body/Keplerian foundation and COE↔Cartesian conversions).
+- Selecting `sgp4` now documents intent but does not add it as an immediate dependency.
+
+**Consequences:**
+- `sgp4` will be added to `pyproject.toml` dependencies only when Phase 1B begins.
+- No SGP4 code is present in Phase 1A.
+
+---
+
+## ADR-003: CLI Interface Framework
+
+**Status:** Accepted  
+**Phase:** 1A
+
+**Decision:** Use **Typer** for the initial CLI interface.
+
+**Rationale:**
+- Typer is built on Click, provides clean command/parameter declarations via Python type hints, and requires minimal boilerplate.
+- It keeps the CLI implementation accessible for a student developer.
+- Aligns with TECH_STACK.md and SYSTEM_ARCHITECTURE.md (CLI is the primary interface).
+
+**Trade-offs:**
+- Adds one dependency (Typer), justified because a CLI is required for Phase 2 and is the designated primary interface.
+
+**Consequences:**
+- Typer is added as a dependency only when CLI commands are implemented (Phase 2+).
+- No CLI code is present in Phase 1A.
+
+---
+
+## ADR-004: FastAPI Deferred
+
+**Status:** Accepted  
+**Phase:** 1A
+
+**Decision:** Defer FastAPI until it is required.
+
+**Rationale:**
+- Phase 1A scope is the deterministic Astrodynamics Core Engine foundation only.
+- SYSTEM_ARCHITECTURE.md designates CLI as the primary interface; FastAPI/web UI is deferred to Phase 4.
+- Avoids adding a web framework, ASGI server, and related dependencies before they are needed.
+
+**Trade-offs:**
+- No HTTP service available in Phase 1A; clients must use the Python package directly.
+- Revisiting later is low-risk since the core engine is stateless and importable.
+
+**Consequences:**
+- FastAPI is not a dependency in Phase 1A.
+- No FastAPI code is present in Phase 1A.
+
+---
+
+## ADR-005: LLM Provider Selection Deferred
+
+**Status:** Accepted  
+**Phase:** 1A
+
+**Decision:** Defer LLM provider selection until AI integration (Phase 3+).
+
+**Rationale:**
+- The Phase 1A core engine must have zero dependency on AI/LLM libraries (NFR-3).
+- Selecting a provider now would add dependencies and complexity without any Phase 1A benefit.
+- A provider-agnostic interface can be designed when AI orchestration begins.
+
+**Trade-offs:**
+- No AI orchestration code exists in Phase 1A by design.
+- Future AI integration will require an adapter layer over the chosen provider.
+
+**Consequences:**
+- No LLM dependencies (e.g., OpenAI SDK, LiteLLM, Ollama client) in Phase 1A.
+- No AI code is present in Phase 1A.
+
+---
+
+## ADR-006: Atmospheric Drag Tolerances Deferred
+
+**Status:** Accepted  
+**Phase:** 1A
+
+**Decision:** Defer atmospheric drag tolerances until the relevant development phase (Phase 4+).
+
+**Rationale:**
+- Phase 1A implements only two-body (Keplerian) dynamics and COE↔Cartesian conversions.
+- Atmospheric drag is a high-fidelity force model out of scope for Phase 1A (see TECH_STACK.md and DEVELOPMENT_ROADMAP.md).
+- Defining acceptance tolerances before selecting a density model (e.g., NRLMSISE-00) would be premature.
+
+**Trade-offs:**
+- ENGINEERING_VALIDATION.md retains UD-5 as an open item until drag is added.
+- No drag-related code or tolerances exist in Phase 1A.
+
+**Consequences:**
+- Atmospheric drag is not part of Phase 1A.
+- Tolerances for drag will be defined when the drag force model is developed.
+
+---
+
+## Summary of Decisions
+
+| ADR | Decision | Status | Phase |
+|-----|----------|--------|-------|
+| ADR-001 | Astropy for time systems & coordinate frames | Accepted | 1A |
+| ADR-002 | Python `sgp4` for TLE-based SGP4 propagation (deferred implementation) | Accepted | 1B+ |
+| ADR-003 | Typer for initial CLI (deferred implementation) | Accepted | 2+ |
+| ADR-004 | FastAPI deferred | Accepted | 4+ |
+| ADR-005 | LLM provider deferred | Accepted | 3+ |
+| ADR-006 | Atmospheric drag tolerances deferred | Accepted | 4+ |
+| ADR-007 | Project-wide unit convention (km, km/s, s, km^3/s^2, rad) | Accepted | 1A |
+| ADR-008 | Coordinate-frame convention: abstract right-handed inertial frame | Accepted | 1A |
