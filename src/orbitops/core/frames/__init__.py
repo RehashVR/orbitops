@@ -3,6 +3,7 @@
 from .transformations import (
     FrameStateError,
     gcrs_to_itrs,
+    gcrs_to_teme,
     itrs_to_gcrs,
     itrs_to_teme,
     teme_to_gcrs,
@@ -12,6 +13,7 @@ from .transformations import (
 __all__ = [
     "FrameStateError",
     "gcrs_to_itrs",
+    "gcrs_to_teme",
     "itrs_to_gcrs",
     "itrs_to_teme",
     "teme_to_gcrs",
