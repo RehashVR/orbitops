@@ -340,8 +340,8 @@ explicitly rather than silently ignored.
 | `tests/time/test_time_systems.py` | 33 | All pass |
 | `tests/frames/test_transformations.py` | 20 | All pass |
 | `tests/test_state.py` | 10 | All pass |
-| `tests/mission/` (Phase 3) | 126 | All pass |
-| **Total** | **348** | **0 failed, 0 skipped** |
+| `tests/mission/` (Phase 3) | 166 | All pass |
+| **Total** | **388** | **0 failed, 0 skipped** |
 
 - `pytest`, `ruff check`, and `ruff format --check` all clean.
 - Tests require no network access; IERS auto-download is disabled (ADR-010).
@@ -416,6 +416,14 @@ Range rate uses the **station's ITRS velocity** from Earth rotation
 (`omega x r`), so a co-rotating (Earth-fixed) spacecraft has zero range rate
 while an inertially fixed one does not.
 
+**Range-rate sign convention.** `range_rate_km_s` is a **closing rate: positive
+when the spacecraft is approaching the station** (slant range decreasing). It is
+exactly `-d(slant_range)/dt`, evaluated in ITRS against the rotating station.
+This is the aerospace/tracking convention and is deliberately *not* the
+"positive = receding" convention some range-rate tables use; the sign is
+therefore locked by dedicated tests for an approaching spacecraft (positive,
++2.0 km/s for a 2 km/s closing state) and a receding one (negative, -1.5 km/s).
+
 **Assumption:** no atmospheric-refraction correction is applied. Elevation is the
 geometric horizon elevation.
 
@@ -438,30 +446,75 @@ numerical convergence, not the physical accuracy of the prediction. The
 physical accuracy is dominated by the propagation model and, for SGP4, the
 element-set age, and is typically orders of magnitude worse than 1 ms.
 
-**Sampling and short passes.** A pass shorter than twice the sampling interval
-can be missed or mis-timed by the grid alone. The detector emits a warning when
-this occurs rather than silently reporting a possibly spurious pass.
+**Detection resolution is a separate, coarser limit than event tolerance.**
+A sign-change scan on a coarse grid steps straight *over* a pass whose rise and
+set both fall inside one sampling interval: both endpoints are below the mask,
+so no sign change appears and the pass is not merely mis-timed but entirely
+absent. This was a confirmed defect found in audit; with a 60 s grid and a 75 deg
+mask, a 90 deg overhead pass midway between samples was reported as zero access
+windows.
+
+The detector now subdivides, recursively, every interval whose endpoints are
+both below the mask, down to `detection_resolution_seconds` (default: the
+sampling interval, i.e. the previous behaviour). This makes the guarantee
+unconditional:
+
+> After recursive refinement every leaf interval is at most
+> `detection_resolution_seconds` wide, or contains a sign change. Any
+> above-mask excursion of duration `T >= detection_resolution_seconds`
+> must therefore contain at least one grid point above the mask — were it
+> entirely between two grid points, both would be below the mask, and the
+> recursion would have subdivided their interval until it reached the
+> resolution, leaving no room for an excursion that long.
+
+    shortest reliably detectable pass duration = detection_resolution_seconds
+
+This bound needs **no assumption about the elevation rate** — it is a statement
+about the grid alone. The observed maximum elevation rate is still reported as a
+diagnostic (`observed_elevation_rate_deg_s`), and a pass detected *below* the
+guaranteed duration raises a warning saying so: such a pass was caught, but was
+never guaranteed to be. Because event epochs are still bisection-refined,
+tightening the detection resolution costs propagations but does not degrade the
+reported crossing accuracy. Regression tests construct the hidden-pass case
+directly (a 90 deg peak placed midway between two 60 s samples) and assert both
+that the coarse grid reports nothing and that the refined grid recovers the
+pass, matching an independent 1 s-grid analysis to 10 ms.
 
 ### 12.5 Eclipse prediction
 
-Conical shadow geometry, with the Sun as an apparent disc and the Earth as a
-sphere of radius `EARTH_SPHERE_RADIUS_KM`:
+Conical shadow geometry: the Sun is treated as an apparent disc and the Earth as
+a sphere of radius `EARTH_SPHERE_RADIUS_KM = 6378.137` km. Let `D` be the
+Earth-Sun distance, `x` the depth of the spacecraft *behind* the Earth centre,
+and `rho` the perpendicular distance from the shadow axis.
 
-    d_sun         = |Sun - spacecraft|
-    along         = (Earth - spacecraft) . sun_unit        (<= 0 in shadow)
-    depth         = -along
-    perpendicular = |(Earth - spacecraft) x sun_unit|
-    sun_angular_radius = asin(R_sun / d_sun)
-    penumbra_radius    = R_earth * (1 + depth / d_sun)
-                         + depth * sun_angular_radius
-    umbra_radius       = R_earth
+    d_sun      = |Sun - spacecraft|
+    along      = (Earth - spacecraft) . sun_unit        (< 0 sunlit, > 0 shadow)
+    x          = max(along, 0)                          depth behind Earth
+    rho        = |(Earth - spacecraft) x sun_unit|
+    R_umbra(x) = R_earth - x * (R_sun - R_earth) / D
+    R_pen(x)   = R_earth + x * (R_sun + R_earth) / D
 
-Regimes: **umbra** when `perpendicular < umbra_radius`; **penumbra** when
-`perpendicular < penumbra_radius`; otherwise **sunlight**.
+Regimes: **umbra** when `rho < R_umbra(x)`; **penumbra** when
+`rho < R_pen(x)`; otherwise **sunlight**.
 
-Event times solve *both* shadow-margin equations inside every bracket
-containing a transition. This matters because the penumbral shell for LEO is
-only a few tens of kilometres thick: the spacecraft crosses it in a handful of
+Both `R_umbra` and `R_pen` **shrink linearly with depth**: the Earth's umbra is
+a cone, not a cylinder, so at 7000 km altitude the umbra has already narrowed by
+~32 km and the penumbra shell is only ~32 km wide. `R_umbra` is clamped at zero
+at the apex.
+
+**Sign convention, and the defect found in audit.** `along` is the projection of
+the station-to-spacecraft vector onto the sunward unit vector: it is *negative*
+for a spacecraft on the Sun-facing side and *positive* for one behind the Earth.
+Phase 3 shipped with this test inverted (`along >= 0` returned sunlight), so a
+satellite genuinely in umbra was reported `sunlit` and one in full daylight was
+reported `umbra`. This is now fixed and locked by tests that place the spacecraft
+explicitly in each regime analytically — Sun-facing, directly behind Earth,
+inside the penumbral shell, outside the shadow entirely, and both sides of each
+boundary — rather than trusting the implementation's own classification.
+
+**Event times.** Both shadow-margin equations are solved inside every bracket
+containing a transition. This matters because the penumbral shell for LEO is only
+a few tens of kilometres thick: the spacecraft crosses it in a handful of
 seconds, so coarse sampling reports sunlight directly next to umbra and only
 solving both margins recovers the intermediate interval.
 
@@ -470,6 +523,11 @@ solving both margins recovers the intermediate interval.
 - No atmospheric refraction, halo or limb darkening.
 - The solar ephemeris is astropy's built-in `get_sun`; no external ephemeris is
   downloaded.
+- **Annular (antumbral) shadow is out of scope.** The umbral apex lies at
+  ~1.4e6 km, more than 30x geostationary radius, so no Earth orbit passes beyond
+  it. Beyond the apex `R_umbra` is clamped to zero and the position is reported as
+  penumbra rather than annular, which is unreachable for any Earth-orbiting
+  spacecraft but would be wrong for a deep-space one.
 
 ### 12.6 Orbital events
 
@@ -477,6 +535,25 @@ solving both margins recovers the intermediate interval.
 |-------|-----------------|----------------|
 | Ascending / descending node | `z(t) = 0` | ascending when `vz > 0`, descending when `vz < 0` |
 | Perigee / apogee | `r . v = 0` | perigee when the radius is growing after the event, apogee when shrinking |
+
+**Which equator defines a node?** The one belonging to the *analysis frame*, and
+only that one. A TLE-driven analysis propagates in **TEME**, whose equator is the
+true equator of date with polar motion removed; a state-driven analysis uses the
+caller's frame, typically **ITRS**, whose equator is the rotating
+polar-motion-corrected one. A node detected in TEME is therefore **not** a node in
+ITRS: re-projecting the same epoch shifts the z = 0 surface by the polar-motion
+amplitude — of order several metres at LEO, and larger than any event tolerance.
+This is asserted by a regression test that re-projects a detected TEME node into
+ITRS and checks the shift exceeds 1e-6 km, i.e. it is metres, not float noise.
+The right ascension of the ascending node is deliberately **not** reported,
+because it is frame-dependent; a caller needing RA must recompute it in the frame
+they intend. The frame actually used is recorded in
+`OrbitalEvents.provenance.reference_frame`, and the event position and velocity
+vectors are expressed in that same frame.
+
+A node's residual `z` is zero only to the event tolerance multiplied by the
+along-track speed: the solver refines the *epoch*, not the residual, so
+`|z| <= event_tolerance * |vz|`. Tests allow 0.1 km for this (10 ms at 10 km/s).
 
 Event epochs are refined by bisection to the configured tolerance. Classification
 is decided at the refined epoch, not at the sampled epoch.

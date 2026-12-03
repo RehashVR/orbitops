@@ -417,3 +417,81 @@ def test_sgp4_driven_events_are_produced():
     assert result.by_kind("descending_node")
     assert result.provenance.propagation_model == "sgp4"
     assert result.provenance.reference_frame == "TEME"
+
+
+# ---------------------------------------------------------------------------
+# Reference-frame semantics of the node equator
+# ---------------------------------------------------------------------------
+
+
+# A node's z is zero only to the bisection tolerance times the along-track
+# speed: the solver refines the *epoch*, not the residual, so |z| <=
+# event_tolerance * |vz| remains. 10 ms at 10 km/s is 0.1 km, an easy bound.
+NODE_Z_TOLERANCE_KM = 0.1
+
+
+def test_node_position_has_zero_z_in_the_analysis_frame():
+    """The node is defined on the analysis frame's equator, so z vanishes there."""
+    result = _detector(_state(a=10000.0, e=0.3, i=0.6), hours=4.0).analyse()
+    assert result.by_kind("ascending_node")
+    for event in result.by_kind("ascending_node"):
+        assert abs(event.position[2]) < NODE_Z_TOLERANCE_KM, (
+            f"node at {event.epoch.isot} has z={event.position[2]} km"
+        )
+    assert result.provenance.reference_frame == "ITRS"
+
+
+def test_node_frame_is_recorded_in_provenance_assumptions():
+    """The provenance must state which equator was used, not just 'the analysis frame'."""
+    result = _detector(_state(a=10000.0, e=0.3), hours=4.0).analyse()
+    assumptions = " ".join(result.provenance.assumptions)
+    assert "analysis-frame equator" in assumptions
+    assert result.provenance.reference_frame in assumptions
+    assert "right ascension is omitted" in assumptions
+
+
+def test_a_teme_node_is_not_an_itrs_node():
+    """Re-projecting a TEME node into ITRS must leave a nonzero z.
+
+    This is the regression test for the frame semantics: a node found on the
+    TEME equator is not a node on the ITRS equator, because the two equators are
+    separated by polar motion. The detector must not claim otherwise.
+    """
+    from orbitops.core.frames import teme_to_itrs
+
+    result = _detector(tle=_tle(), hours=3.0).analyse()
+    nodes = result.by_kind("ascending_node")
+    assert nodes
+    assert result.provenance.reference_frame == "TEME"
+
+    checked = 0
+    for event in nodes:
+        teme = FramedState(
+            StateVector(*event.position, *event.velocity),
+            frame="TEME",
+            epoch=event.epoch,
+            model="sgp4",
+        )
+        itrs = teme_to_itrs(teme)
+        # The TEME node has z = 0 on the analysis frame, to the event tolerance.
+        assert abs(event.position[2]) < NODE_Z_TOLERANCE_KM
+        # Re-projecting into ITRS moves it off that equator by metres, not by
+        # float noise: if the equators agreed, the difference would be ~1e-12 km.
+        shift = abs(itrs.state.position[2] - event.position[2])
+        assert shift > 1e-6, (
+            f"TEME node at {event.epoch.isot} coincides with an ITRS node (shift {shift} km)"
+        )
+        checked += 1
+    assert checked > 0
+
+
+def test_node_event_documents_the_ascending_sense_by_vz_sign():
+    """A node's vz sign must match its kind, in the analysis frame."""
+    result = _detector(_state(a=10000.0, e=0.3, i=0.8), hours=4.0).analyse()
+    for kind, expected_sign in (("ascending_node", 1.0), ("descending_node", -1.0)):
+        events = result.by_kind(kind)
+        assert events, f"no {kind} detected"
+        for event in events:
+            assert event.velocity[2] * expected_sign > 0.0, (
+                f"{kind} at {event.epoch.isot} has vz={event.velocity[2]}"
+            )

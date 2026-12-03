@@ -51,6 +51,8 @@ ASSUMPTIONS: tuple[str, ...] = (
     "Elevation measured above the local geometric horizon; no atmospheric "
     "refraction correction is applied.",
     "Station coordinates are geodetic WGS-84 (not geocentric).",
+    "Range rate is the closing rate: positive when the spacecraft approaches "
+    "the station (slant range decreasing), negative when receding.",
     "Both station and spacecraft are expressed in ITRS before topocentric "
     "projection; TEME, GCRS and ITRS are never mixed.",
 )
@@ -212,6 +214,11 @@ def topocentric_state(
     Returns:
         A :class:`TopocentricState` with azimuth, elevation, slant range and
         range rate.
+
+    Sign convention for range rate: **closing rate, positive when the
+    spacecraft is approaching the station** (the range is decreasing). It is
+    computed as ``-(los . relative_velocity) / range`` so that it is the exact
+    negative time derivative of the slant range.
 
     Raises:
         FrameStateError: If the spacecraft state is not in ITRS.

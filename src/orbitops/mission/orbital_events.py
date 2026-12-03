@@ -5,16 +5,28 @@ using direction-aware detection and numerical refinement of the event epochs.
 
 Event functions
 ---------------
-- **Ascending / descending node** â€” the z-component of the position
-  (equivalently of the velocity direction across the orbital plane) changes sign:
+- **Ascending / descending node** — the z-component of the position changes
+  sign across the reference-frame equator:
 
       g(t) = z(t) = 0
 
   The crossing is *ascending* when vz > 0 at the crossing, *descending* when
-  vz < 0. Right ascension of the ascending node is not computed here because
-  the analysis frame may be ITRS.
+  vz < 0.
 
-- **Perigee / apogee** â€” a radial turning point, where the radial velocity
+  *Which equator?* The equator used is **the one of the analysis frame**, and
+  only that one. For a TLE-sourced analysis the frame is TEME (equator = the
+  true equator of date, free of polar motion); for a state-sourced analysis the
+  caller's frame is used, commonly ITRS (equator = the rotating equator,
+  corrected for polar motion). A node detected in TEME is **not** a node in any
+  other frame: re-projecting the same epoch into ITRS or GCRS moves the z = 0
+  surface by the polar-motion amplitude and by precession/nutation respectively
+  — both far larger than any event tolerance. The right ascension of the
+  node is therefore deliberately omitted, and must be recomputed by the caller
+  in the frame they intend. The frame actually used is recorded on every result
+  as ``OrbitalEvents.provenance.reference_frame``, and the event position and
+  velocity vectors are expressed in that same frame.
+
+- **Perigee / apogee** — a radial turning point, where the radial velocity
   component is zero:
 
       g(t) = r · v = 0
@@ -309,8 +321,10 @@ class OrbitalEventDetector:
             iers_quality=eop_quality(self.start),
             event_tolerance_seconds=self.event_tolerance_seconds,
             assumptions=(
-                "Node crossing: z = 0 in the analysis frame; ascending when "
-                "vz > 0, descending when vz < 0.",
+                "Node crossing: z = 0 on the analysis-frame equator; ascending "
+                "when vz > 0, descending when vz < 0. The equator is that of "
+                f"{self.frame} only and is not the equator of any other frame; "
+                "right ascension is omitted for this reason.",
                 "Radial turning point: r·v = 0; perigee when the radius is "
                 "growing after the event, apogee when shrinking.",
                 "Circular orbits produce no perigee or apogee events; hyperbolic "

@@ -365,9 +365,20 @@ modeled. No atmospheric refraction, halo or limb-darkening is applied.
   provenance.
 - Both the penumbra and umbra margins are solved for event times, so a thin
   penumbral interval is not collapsed away by coarse sampling.
+- **Audit finding (Phase 3 review):** Phase 3 shipped the shadow-side test
+  inverted, classifying a Sun-facing spacecraft as umbra and a genuinely-eclipsed
+  one as sunlit. Corrected, and the sense is now locked by tests that place the
+  spacecraft analytically in each regime instead of trusting the classifier.
+- **Annular (antumbral) shadow is out of scope.** The umbral apex lies at
+  ~1.4e6 km, over 30x geostationary radius, so no Earth orbit passes beyond it.
+  `R_umbra` is clamped at zero past the apex and the regime reported as penumbra,
+  which is unreachable for Earth orbit but would be wrong for deep-space work.
+  The limit is recorded in the module docstring, in `ASSUMPTIONS`, and in the
+  engineering-validation document.
 
 **Revisit trigger:** A mission requirement that needs ellipsoidal shadow
-  geometry or atmospheric effects.
+  geometry, atmospheric effects, or annulus modelling for a spacecraft that
+  travels beyond the umbral apex.
 
 ---
 
@@ -395,8 +406,71 @@ event for every sampled interval:
   apogee) at the refined epoch, not at the sampled epoch.
 - A tangential touch where the radial velocity is zero without a strict sign
   change is still detected via a zero-inclusive bracket test.
+- **Audit finding (Phase 3 review):** a node is defined on the equator of the
+  *analysis frame* only, and is not a node in any other frame. Phase 3's module
+  docstring said only that "the analysis frame may be ITRS", which invites a
+  reader to assume TEME and ITRS nodes are interchangeable. They are not: the two
+  equators differ by the polar-motion amplitude, metres at LEO, and by far more
+  than the event tolerance. The right ascension of the ascending node is
+  therefore never reported, the frame is recorded per result in
+  `provenance.reference_frame`, and a regression test re-projects a detected TEME
+  node into ITRS to assert the shift is metres, not float noise.
 
 **Revisit trigger:** None planned.
+
+---
+
+## ADR-015: Pass detection uses recursive subdivision with an explicit guarantee
+
+**Status:** Accepted
+**Phase:** 3 audit
+
+**Decision:** Access-window detection separates *event tolerance* from
+*detection resolution*, and makes the latter explicit and guaranteed.
+
+- `event_tolerance_seconds` (default 1 ms) controls how precisely a *bracketed*
+  AOS/LOS epoch is located by bisection. Event epochs are never read from the
+  sample grid.
+- `detection_resolution_seconds` (default: the sampling interval, preserving
+  Phase 3 behaviour exactly) controls the shortest pass guaranteed to be *found*.
+- Any sampling interval whose endpoints are both below the elevation mask is
+  recursively subdivided until it reaches the detection resolution or an
+  above-mask sample appears.
+
+**Rationale:**
+- A sign-change scan on a coarse grid steps straight *over* a pass whose rise and
+  set both fall inside one interval. The pass is not mis-timed; it is absent.
+  Phase 3 reported such a case as "no access windows found", which is a silent
+  false negative for a contact-planning tool.
+- The guarantee is unconditional and needs no assumption on the elevation rate:
+  after refinement every leaf interval is at most `h` wide, so an above-mask
+  excursion of duration `>= h` cannot fit between two below-mask grid points.
+  **Shortest guaranteed detectable pass duration = h.**
+- Defaulting the resolution to the sampling interval keeps every existing caller
+  byte-identical; refinement is opt-in and costs only propagations, because event
+  epochs are still bisection-refined afterwards.
+
+**Trade-offs:**
+- A fine detection resolution over a long analysis interval costs many
+  propagations (each below-mask interval is subdivided to `h`). This is a real
+  cost and is why the parameter is opt-in rather than always fine.
+- A pass *shorter* than `h` can still be caught by luck. The result reports the
+  observed maximum elevation rate and warns when a detected pass sits below the
+  guarantee, so a lucky detection is never presented as a reliable one.
+
+**Consequences:**
+- `AccessWindows` carries `detection_resolution_seconds`,
+  `observed_elevation_rate_deg_s` and `shortest_detectable_pass_seconds`, all in
+  `to_dict()` under `detection`.
+- Provenance records the resolution, the observed rate and the guaranteed minimum
+  pass duration.
+- A regression test constructs the hidden-pass case (a 90 deg overhead peak placed
+  midway between two 60 s samples with a 75 deg mask) and asserts both that the
+  coarse grid reports no windows and that the refined grid recovers one, matching
+  an independent 1 s-grid analysis to 10 ms.
+
+**Revisit trigger:** A requirement to guarantee detection of a known minimum pass
+duration, which is simply `detection_resolution_seconds <= that duration`.
 
 ---
 
@@ -418,3 +492,4 @@ event for every sampled interval:
 | ADR-012 | Mission analysis owns the ITRS/geodetic and topocentric layers | Accepted | 3 |
 | ADR-013 | Conical shadow model with the built-in astropy solar ephemeris | Accepted | 3 |
 | ADR-014 | Degenerate orbital cases are reported as absent, not manufactured | Accepted | 3 |
+| ADR-015 | Pass detection uses recursive subdivision with an explicit guarantee | Accepted | 3 audit |
