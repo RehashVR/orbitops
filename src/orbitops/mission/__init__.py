@@ -37,6 +37,8 @@ from .eclipse import (
     EclipseAnalysis,
     EclipseCalculator,
     EclipseError,
+    cone_radii,
+    umbra_apex_km,
 )
 from .ground_station import (
     ASSUMPTIONS as STATION_ASSUMPTIONS,
@@ -127,6 +129,8 @@ __all__ = [
     "SOLAR_RADIUS_KM",
     "EARTH_SPHERE_RADIUS_KM",
     "SOLAR_EPHEMERIS_SOURCE",
+    "cone_radii",
+    "umbra_apex_km",
     # Orbital events
     "OrbitalEventDetector",
     "OrbitalEventError",

@@ -110,15 +110,27 @@ def _reference_geometry(calculator: EclipseCalculator, epoch: Time):
     d_earth_mag = math.sqrt(sum(v * v for v in d_earth))
     along = sum(d_earth[i] * sun_unit[i] for i in range(3))
     perpendicular = math.sqrt(max(d_earth_mag**2 - along**2, 0.0))
-    depth = -along
-    sun_angular_radius = math.asin(SOLAR_RADIUS_KM / d_sun)
+
+    # The Earth-Sun distance (the shadow cone is defined by the Sun-Earth
+    # geometry), and the depth behind the Earth's centre.
+    d_earth_sun = math.sqrt(sum(v * v for v in sun))
+    depth = along  # positive exactly on the anti-Sun side
+    in_shadow = along > 0.0
+
+    umbra_radius = max(
+        0.0,
+        EARTH_SPHERE_RADIUS_KM - depth * (SOLAR_RADIUS_KM - EARTH_SPHERE_RADIUS_KM) / d_earth_sun,
+    )
+    penumbra_radius = (
+        EARTH_SPHERE_RADIUS_KM + depth * (SOLAR_RADIUS_KM + EARTH_SPHERE_RADIUS_KM) / d_earth_sun
+    )
     return {
-        "in_shadow": along < 0.0,
+        "in_shadow": in_shadow,
         "perpendicular": perpendicular,
-        "penumbra_radius": EARTH_SPHERE_RADIUS_KM * (1.0 + depth / d_sun)
-        + depth * sun_angular_radius,
-        "umbra_radius": EARTH_SPHERE_RADIUS_KM,
+        "penumbra_radius": penumbra_radius,
+        "umbra_radius": umbra_radius,
         "d_sun": d_sun,
+        "d_earth_sun": d_earth_sun,
     }
 
 

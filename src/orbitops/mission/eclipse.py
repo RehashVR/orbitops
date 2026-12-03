@@ -3,27 +3,50 @@
 Model
 -----
 The Earth is modelled as a sphere of explicitly selected radius
-``EARTH_SPHERE_RADIUS_KM`` intersecting the Sun-spacecraft line; the Sun is an
-apparent disc of the documented IAU nominal radius at astropy's built-in solar
-ephemeris position. Three regimes are distinguished from the apparent geometry
-seen from the spacecraft:
+``EARTH_SPHERE_RADIUS_KM`` and the Sun as a disc of the documented IAU nominal
+radius ``SOLAR_RADIUS_KM``. Both positions are taken from astropy's built-in
+solar ephemeris and expressed in the analysis frame (GCRS or ITRS) at the same
+epoch, so all vectors share one explicitly defined reference frame.
 
-- **Umbra** â€” the Sun is fully occulted: the spacecraft's perpendicular distance
-  from the Sun-Earth axis is less than the point-source (umbral) shadow radius.
-- **Penumbra** â€” the Sun is partially occulted: the perpendicular distance is less
-  than the conical penumbral radius but greater than the umbral radius.
-- **Sunlight** â€” no occultion.
+Let the Sun-spacecraft unit vector be ``sun_unit`` (from the spacecraft toward
+the Sun) and the spacecraft position be **P**, with the Earth centre at the
+origin. With
 
-Conical geometry (all distances in km):
+    to_sun        = Sun - P
+    d_sun         = |to_sun|
+    sun_unit      = to_sun / d_sun
+    earth_to_sc   = -P                       (spacecraft -> Earth centre)
+    along         = earth_to_sc . sun_unit
+    perpendicular = |earth_to_sc - (along) sun_unit|
 
-    d_sun      = |Sun - spacecraft|
-    along      = (Earth - spacecraft) . sun_unit          (<= 0 in shadow)
-    depth      = -along
-    perpendicular = |(Earth - spacecraft) x sun_unit|
+``along`` is positive exactly when the spacecraft lies on the anti-Sun side of
+the Earth, because the spacecraft-to-Earth and spacecraft-to-Sun directions then
+coincide. ``perpendicular`` is the distance from the Earth's shadow axis and the
+depth behind the Earth centre is ``depth = along``.
 
-    sun_angular_radius = asin(R_sun / d_sun)
-    penumbra_radius    = R_earth * (1 + depth / d_sun) + depth * sun_angular_radius
-    umbra_radius       = R_earth                      (point-source cone)
+The conical shadow radii at that depth are
+
+    D  = |Sun|  (Earth-Sun distance)
+    Ru(x) = Re - x (Rs - Re) / D      (umbra cone, converging to a point)
+    Rp(x) = Re + x (Rs + Re) / D      (penumbra cone, diverging)
+
+The umbra cone tapers linearly from R_e at the Earth centre to zero at the umbra
+apex, which lies ``Re D / (Rs - Re)`` behind the Earth (about 1.4 million km at
+the present solar distance). ``Ru`` is clamped at zero at and beyond the apex.
+
+Regimes:
+- **Umbra** - Sun fully occulted: ``perpendicular < Ru(depth)``.
+- **Penumbra** - Sun partially occulted:
+  ``Ru(depth) <= perpendicular < Rp(depth)``.
+- **Sunlight** - no occultion.
+
+Antumbra (the annular shadow beyond the umbra apex) is **not** modelled as a
+distinct regime. The umbra cone closes at ``Re D / (Rs - Re)`` behind the Earth,
+about 1.4 million km at the present solar distance, which is more than thirty
+times geostationary radius. No Earth-orbiting spacecraft reaches it, so the
+region is out of scope for this service. There the model clamps ``Ru`` at zero
+and reports the region as penumbral rather than as an annular shadow; callers
+relying on antumbra geometry must use a dedicated model.
 
 Event boundaries are refined by bisection on the regime classifier, never taken
 from the sampling grid, and the spacecraft position at intermediate epochs is
@@ -34,6 +57,7 @@ Limitations (documented, not corrected here):
 - The Earth is modelled as a **sphere**; oblateness is not included.
 - No atmospheric refraction or halo effect.
 - No solar limb darkening.
+- Antumbra geometry is not modelled (see above).
 """
 
 from __future__ import annotations
@@ -44,7 +68,6 @@ import astropy.units as u
 from astropy.coordinates import GCRS, ITRS, get_sun
 from astropy.time import Time, TimeDelta
 
-from ..core.constants import EARTH_RADIUS_EQUATORIAL_KM
 from ..core.propagation import propagate_two_body, sgp4_propagate
 from ..core.propagation.sgp4 import TLE
 from ..core.state import FramedState
@@ -72,7 +95,7 @@ SOLAR_RADIUS_KM = 695700.0
 
 #: Earth radius used for the shadow model [km]. The WGS-84 equatorial radius is
 #: used as an explicitly selected spherical Earth radius.
-EARTH_SPHERE_RADIUS_KM = EARTH_RADIUS_EQUATORIAL_KM
+EARTH_SPHERE_RADIUS_KM = 6378.137
 
 #: Provenance of the solar position used.
 SOLAR_EPHEMERIS_SOURCE = (
@@ -93,9 +116,13 @@ _MAX_ITERATIONS = 80
 ASSUMPTIONS: tuple[str, ...] = (
     f"Earth modelled as a sphere of radius {EARTH_SPHERE_RADIUS_KM:.1f} km "
     "(WGS-84 equatorial radius); oblateness is not included.",
-    f"Solar apparent disc radius uses the IAU nominal solar radius {SOLAR_RADIUS_KM:.0f} km.",
-    "Conical shadow geometry from apparent angular separation; no atmospheric "
-    "refraction, halo or solar limb darkening.",
+    f"Solar disc radius uses the IAU nominal solar radius {SOLAR_RADIUS_KM:.0f} km.",
+    "Conical shadow geometry: umbra radius Re - x*(Rs - Re)/D and penumbra "
+    "radius Re + x*(Rs + Re)/D, with D the Earth-Sun distance and x the depth "
+    "behind the Earth centre. The umbra therefore tapers to a point at the apex.",
+    "Sun and Earth vectors share the analysis reference frame and epoch.",
+    "Antumbra is not modelled: the umbra apex lies beyond 30x geostationary "
+    "radius, so no Earth-orbiting spacecraft reaches the antumbral region.",
     "Umbra: Sun fully occulted. Penumbra: Sun partially occulted.",
 )
 
@@ -104,6 +131,32 @@ class EclipseError(ValueError):
     """Raised when eclipse analysis cannot proceed."""
 
     pass
+
+
+def cone_radii(depth_km: float, earth_sun_km: float) -> tuple[float, float]:
+    """Umbral and penumbral cone radii at a depth behind the Earth centre.
+
+    Args:
+        depth_km: Distance behind the Earth centre along the shadow axis [km].
+            Non-positive means the spacecraft is on the Sun-facing side.
+        earth_sun_km: Earth-Sun distance [km].
+
+    Returns:
+        ``(umbra_radius_km, penumbra_radius_km)``. The umbra radius is clamped
+        at zero at and beyond the umbra apex.
+    """
+    re = EARTH_SPHERE_RADIUS_KM
+    rs = SOLAR_RADIUS_KM
+    umbra = re - depth_km * (rs - re) / earth_sun_km
+    penumbra = re + depth_km * (rs + re) / earth_sun_km
+    return max(0.0, umbra), penumbra
+
+
+def umbra_apex_km(earth_sun_km: float) -> float:
+    """Distance behind the Earth centre at which the umbra cone converges."""
+    re = EARTH_SPHERE_RADIUS_KM
+    rs = SOLAR_RADIUS_KM
+    return re * earth_sun_km / (rs - re)
 
 
 class EclipseCalculator:
@@ -192,14 +245,26 @@ class EclipseCalculator:
         )
         if source.frame == "ITRS":
             return source.position
-        return gcrs_to_itrs(source).position if source.frame == "GCRS" else source.position
+        if source.frame == "GCRS":
+            return gcrs_to_itrs(source).position
+        return source.position
 
-    def _geometry(self, epoch: Time) -> tuple[float, float, bool]:
-        """Return ``(penumbra_radius, perpendicular_distance, in_shadow)``."""
+    def geometry(self, epoch: Time) -> dict[str, float | bool]:
+        """Shadow geometry at an epoch.
+
+        Returns a dict holding the Earth-Sun distance, the shadow-axis depth
+        behind the Earth centre (negative on the Sun-facing side), the
+        perpendicular distance from the shadow axis, the conical umbra and
+        penumbra radii, and whether the spacecraft is on the shadow side.
+        """
         position = self.position_at(epoch)
         target = GCRS(obstime=epoch) if self.frame == "GCRS" else ITRS(obstime=epoch)
         sun_frame = get_sun(epoch).transform_to(target)
         sun_km = tuple(sun_frame.cartesian.xyz.to_value(u.km))
+
+        d_earth_sun = math.sqrt(sum(v * v for v in sun_km))
+        if d_earth_sun <= 0.0:
+            raise EclipseError("Earth-Sun distance is not positive.")
 
         to_sun = tuple(sun_km[i] - position[i] for i in range(3))
         d_sun = math.sqrt(sum(v * v for v in to_sun))
@@ -207,35 +272,47 @@ class EclipseCalculator:
             raise EclipseError("Solar distance is not positive.")
         sun_unit = tuple(v / d_sun for v in to_sun)
 
-        d_earth = tuple(-position[i] for i in range(3))
-        d_earth_mag = math.sqrt(sum(v * v for v in d_earth))
-        along = sum(d_earth[i] * sun_unit[i] for i in range(3))
-        perpendicular = math.sqrt(max(d_earth_mag**2 - along**2, 0.0))
+        earth_to_sc = tuple(-position[i] for i in range(3))
+        earth_to_sc_mag = math.sqrt(sum(v * v for v in earth_to_sc))
+        along = sum(earth_to_sc[i] * sun_unit[i] for i in range(3))
+        perpendicular = math.sqrt(max(earth_to_sc_mag**2 - along**2, 0.0))
 
-        if along >= 0.0:
-            # Spacecraft is on the Sun's side of Earth: no shadow.
-            return (-perpendicular, perpendicular, False)
+        in_shadow = along > 0.0
+        depth = along if in_shadow else 0.0
+        umbra_radius, penumbra_radius = cone_radii(depth, d_earth_sun)
 
-        depth = -along
-        sun_angular_radius = math.asin(SOLAR_RADIUS_KM / d_sun)
-        penumbra_radius = (
-            EARTH_SPHERE_RADIUS_KM * (1.0 + depth / d_sun) + depth * sun_angular_radius
+        return {
+            "earth_sun_km": float(d_earth_sun),
+            "sun_distance_km": float(d_sun),
+            "depth_km": float(depth),
+            "perpendicular_km": float(perpendicular),
+            "umbra_radius_km": float(umbra_radius),
+            "penumbra_radius_km": float(penumbra_radius),
+            "in_shadow": bool(in_shadow),
+        }
+
+    def _geometry(self, epoch: Time) -> tuple[float, float, bool]:
+        """Return ``(penumbra_radius, umbra_radius, in_shadow)``."""
+        geom = self.geometry(epoch)
+        return (
+            float(geom["penumbra_radius_km"]),
+            float(geom["umbra_radius_km"]),
+            bool(geom["in_shadow"]),
         )
-        return (penumbra_radius, perpendicular, True)
 
     def _penumbra_margin_km(self, epoch: Time) -> float:
         """Penumbra radius minus perpendicular distance [km]."""
-        radius, perpendicular, in_shadow = self._geometry(epoch)
+        penumbra_radius, _umbra_radius, in_shadow = self._geometry(epoch)
         if not in_shadow:
-            return -perpendicular
-        return radius - perpendicular
+            return -self.geometry(epoch)["perpendicular_km"]
+        return penumbra_radius - self.geometry(epoch)["perpendicular_km"]
 
     def _umbra_margin_km(self, epoch: Time) -> float:
-        """Umbral (point-source) radius minus perpendicular distance [km]."""
-        _radius, perpendicular, in_shadow = self._geometry(epoch)
+        """Umbral cone radius minus perpendicular distance [km]."""
+        _penumbra_radius, umbra_radius, in_shadow = self._geometry(epoch)
         if not in_shadow:
-            return -perpendicular
-        return EARTH_SPHERE_RADIUS_KM - perpendicular
+            return -self.geometry(epoch)["perpendicular_km"]
+        return umbra_radius - self.geometry(epoch)["perpendicular_km"]
 
     def regime(self, epoch: Time) -> str:
         """Classify the shadow regime at an epoch."""
@@ -323,7 +400,7 @@ class EclipseCalculator:
 
         - the penumbra margin (perpendicular distance minus the penumbral cone
           radius), whose zero is the sunlight/penumbra boundary;
-        - the umbra margin (perpendicular distance minus the umbral radius),
+        - the umbra margin (perpendicular distance minus the umbral cone radius),
           whose zero is the penumbra/umbra boundary.
 
         Solving both recovers thin intermediate intervals that sampling alone
