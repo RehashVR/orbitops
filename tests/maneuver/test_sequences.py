@@ -17,7 +17,9 @@ import math
 import pytest
 from astropy.time import Time, TimeDelta
 
-from orbitops.core.propagation import propagate_two_body
+from orbitops.core.dynamics import CentralGravity
+from orbitops.core.dynamics.j2 import J2
+from orbitops.core.propagation import propagate_numerical, propagate_two_body
 from orbitops.core.state import FramedState
 from orbitops.core.state_vectors import StateVector
 from orbitops.maneuver.models import DeltaV, ManeuverFrame
@@ -205,6 +207,69 @@ class TestSequenceCoastModels:
             )
             assert dop["final_state"].velocity[i] == pytest.approx(
                 two["final_state"].velocity[i], abs=1e-6
+            )
+
+    def test_dop853_perturbed_coast_applies_j2(self):
+        """The DOP853 coast accepts force models; the result matches a manual
+        step-by-step numerical propagation and differs from central gravity."""
+        state = _make_state()
+        t0 = state.epoch
+        m1 = t0 + TimeDelta(400.0, format="sec")
+        end = t0 + TimeDelta(1500.0, format="sec")
+        maneuvers = ({"epoch": m1, "delta_v": _dv(0.0, 0.01, 0.0)},)
+        models = [CentralGravity(MU), J2(mu_km3_s2=MU)]
+
+        perturbed = execute_sequence(
+            state,
+            t0,
+            maneuvers,
+            end,
+            mu_km3_s2=MU,
+            coast_model="dop853",
+            force_models=models,
+        )
+        central = execute_sequence(state, t0, maneuvers, end, mu_km3_s2=MU, coast_model="dop853")
+
+        # Manual reference: coast, burn, coast, all with the same force models.
+        first = propagate_numerical(state, start=t0, end=m1, force_models=models)
+        pre = StateVector(
+            x=first.positions_gcrs_km[-1][0],
+            y=first.positions_gcrs_km[-1][1],
+            z=first.positions_gcrs_km[-1][2],
+            vx=first.velocities_gcrs_km_s[-1][0],
+            vy=first.velocities_gcrs_km_s[-1][1] + 0.01,
+            vz=first.velocities_gcrs_km_s[-1][2],
+        )
+        after_burn = FramedState(state=pre, frame="GCRS", epoch=m1, model="two-body")
+        second = propagate_numerical(after_burn, start=m1, end=end, force_models=models)
+
+        for i in range(3):
+            assert perturbed["final_state"].position[i] == pytest.approx(
+                second.positions_gcrs_km[-1][i], abs=1e-6
+            )
+            assert perturbed["final_state"].velocity[i] == pytest.approx(
+                second.velocities_gcrs_km_s[-1][i], abs=1e-9
+            )
+
+        # J2 must actually change the trajectory (metres to kilometres, not noise).
+        drift = math.sqrt(
+            sum(
+                (perturbed["final_state"].position[i] - central["final_state"].position[i]) ** 2
+                for i in range(3)
+            )
+        )
+        assert drift > 1e-3
+
+    def test_force_models_require_dop853(self):
+        state = _make_state()
+        with pytest.raises(ValueError):
+            execute_sequence(
+                state,
+                state.epoch,
+                (),
+                state.epoch,
+                coast_model="two_body",
+                force_models=[CentralGravity(MU)],
             )
 
     def test_unknown_coast_model_rejected(self):

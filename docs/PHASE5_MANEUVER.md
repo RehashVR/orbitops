@@ -102,53 +102,81 @@ zero-revolution transfer from `r1` to `r2` in time `tof`.
 
 ### Method
 
-The departure velocity is decomposed in the transfer plane:
+The solver works in two stages.
 
-    v1 = v_r * e_r + v_t * e_theta
+1. **Branch-controlled seed.**  The unsigned transfer angle `dnu` is the angle
+   between `r1` and `r2` (`0 < dnu < pi`).  The requested branch fixes the
+   signed transfer angle: `dnu` for the short way, `2*pi - dnu` for the long
+   way.  The classical universal-variable (Battin/Vallado) time-of-flight
+   equation
 
-where `e_r` is the radial unit vector at `r1` and `e_theta` is the transverse
-unit vector in the transfer plane (the direction of `r2`'s component
-perpendicular to `r1`).  Because `r1` and `r2` span the transfer plane, an exact
-solution has no out-of-plane velocity component.
+       tof(z) = [ (y/C(z))^(3/2) S(z) + A sqrt(y) ] / sqrt(mu)
+       y(z)   = r1 + r2 + A (z S(z) - 1) / sqrt(C(z))
+       A      = sin(dnu_signed) sqrt(r1 r2 / (1 - cos(dnu_signed)))
 
-The two unknowns `(v_r, v_t)` are found with a damped Newton iteration on the
-two-dimensional residual — the in-plane components of the propagated miss
-vector `propagate(r1, v1, tof).position - r2` — with a numerical Jacobian and a
-back-tracking line search.  Propagation uses the project's two-body
-universal-variable propagator, so the time-of-flight equation, the root-solving
-equation and the returned `v1`/`v2` are consistent by construction: the
-propagator itself supplies the arrival position, time and velocity.
+   is solved for the dimensionless Stumpff argument `z`.  The root is
+   restricted to `z < 4*pi^2`.  This is the key to branch control:
+   multi-revolution solutions live at `z > 4*pi^2` and are therefore
+   unreachable, so the seed always belongs to the requested zero-revolution
+   arc.
 
-The initial guess is a ladder of transverse speed scales (0..4 x circular
-speed) crossed with a small set of radial components; the best-converging
-branch is retained for robustness across elliptical, hyperbolic and retrograde
-cases.
+2. **Propagator-consistent polish.**  The seed departure velocity is refined
+   with a damped Newton iteration (numerical Jacobian, back-tracking line
+   search) on the in-plane components of the propagated miss vector
+   `propagate(r1, v1, tof).position - r2`, using the project's two-body
+   universal-variable propagator.  The returned `v2` and closure error come
+   from that same propagation, so the returned states are mutually consistent
+   by construction.  The polish also recovers full precision in the
+   ill-conditioned near-180-degree regime.
+
+The departure velocity is represented in the transfer plane as
+`v1 = v_r e_r + v_t e_theta`, where `e_r` points to `r1` and `e_theta` is the
+normalised component of `r2` perpendicular to `r1` (the short-way transverse
+direction).  An exact planar solution has no out-of-plane component.
 
 ### Conventions
 
-- `short=True` is the documented short-way convention; `long=True` the
-  long-way convention.  The solver directly finds the velocity that reaches
-  `r2` at `tof` for the requested geometry; the short/long flag selects the
-  transfer-plane sign for the parameterisation.
-- Zero-revolution only.  Multi-revolution requests are out of scope (a separate
-  rev parameter is not exposed; the documented solver always returns the
-  zero-revolution arc that reaches `r2` at `tof`).
+- `short=True` follows the short way: the signed transfer angle is `+dnu`.
+  `short=False` follows the long way: `-(2*pi - dnu)`.
+- **Reference normal.** `n = e_r x e_theta`.  The signed swept angle is
+  measured about `n`: positive for the short way, negative for the long way.
+  The returned `swept_angle_rad` uses this convention.
+- Zero-revolution only.  After solving, the propagated arc is sampled and its
+  signed swept angle must match the requested branch to `1e-6` rad and have
+  magnitude below `2*pi`; otherwise the candidate is rejected.  A request
+  that admits only a multi-revolution transfer raises `RuntimeError` rather
+  than returning the wrong branch.
+- Exact 180-degree transfers are geometrically degenerate (the transfer plane
+  is undefined).  A deterministic plane is chosen, the short and long arcs
+  coincide, and the Newton stage solves the problem directly.
 
 ### Numerical tolerances
 
-- Miss-distance convergence: `_MISS_TOL = 1e-6` km.
-- Newton iterations: up to `_MAX_NEWTON = 40`.
+- Newton convergence: `_MISS_TOL = 1e-9` km (1 micrometre).
+- Endpoint-closure acceptance: `_CLOSURE_TOL_KM = 1e-6` km (1 millimetre).
+- Newton iterations: up to `_MAX_NEWTON = 30`.
 - Numerical Jacobian step: `_JACOBIAN_STEP = 1e-6` km/s.
-- Near-collinear endpoints rejected (`_COLLINEAR_ANGLE = 1e-12` rad).
+- Swept-angle tolerance: `_SWEEP_TOL = 1e-6` rad, measured from 360 samples.
+- Near-collinear endpoints rejected: `_COLLINEAR_ANGLE = 1e-12` rad.
+- Exact-antipodal detection: `pi - dnu < 1e-9` rad.
+
+These are solver and closure tolerances, not a claim of trajectory accuracy.
+The actual observed discrepancy against the independent conic reference is
+recorded in §9.
 
 ### Singular / unsupported geometries
 
 These raise rather than fabricate velocities:
 
 - Collinear `r1`, `r2` (angle below `_COLLINEAR_ANGLE`).
-- Zero/negative time of flight, zero position vectors.
-- A time of flight below the physical minimum for the geometry (best miss
-  distance above tolerance) raises `RuntimeError`.
+- Zero/negative time of flight, zero position vectors, non-positive `mu`.
+- A requested arc that cannot be realised as a zero-revolution transfer (for
+  example, a 180-degree geometry whose time of flight admits only a
+  multi-revolution solution) raises `RuntimeError`.
+- Extremely short flights close to the parabolic boundary (`y -> 0`) are
+  numerically ill-conditioned; when the seed/polish cannot close the endpoint
+  to tolerance the solver raises `RuntimeError` instead of returning a state
+  that misses the target.
 
 ## 7. Delta-v and propellant budgeting
 
@@ -176,36 +204,61 @@ These raise rather than fabricate velocities:
    propellant/mass budgets, transfer time).
 
 Coast models: `"two_body"` (universal-variable two-body propagator) and
-`"dop853"` (DOP853 numerical propagator with central gravity, GCRS).  For central
-gravity only the two agree; the DOP853 path is intended for future perturbed
-coasts.  The initial-state frame (GCRS) is preserved throughout.
+`"dop853"` (DOP853 numerical propagator, GCRS).  The DOP853 coast accepts an
+optional `force_models` list, e.g. `[CentralGravity(mu), J2()]`; when omitted
+it uses central gravity only.  Perturbed force models are rejected with the
+two-body coast, which cannot represent them.  For central gravity the two
+models agree; the J2-perturbed path is validated against a manual
+step-by-step numerical propagation.  The initial-state frame (GCRS) is
+preserved throughout.
 
 ## 9. Independent validation
 
 Reference answers are computed independently of the code under test:
 
-- **Lambert**: departure states are re-propagated with the project's
-  `propagate_two_body` (universal-variable two-body propagator) and compared to
-  `r2`/`v2`.  Known-ellipse half-orbit cases recover the input semi-major axis
-  and eccentricity; hyperbolic cases give a < 0, e > 1.  The Lambert function
-  never generates its own reference.
+- **Lambert**: departure and arrival velocities are compared against
+  `tests/maneuver/lambert_reference.py`, which constructs a two-body conic from
+  its orbital elements and obtains the flight time from Kepler's equation.
+  That reference uses neither the Lambert solver nor the propagator, so it is
+  genuinely independent.  Cases cover elliptical (short and long way),
+  hyperbolic, high eccentricity, inclined, retrograde and near-circular
+  geometry, and near-180-degree transfers.  Endpoint closure is additionally
+  re-propagated with the project propagator; that is a *consistency/closure*
+  check only, not independent algorithm validation, because it reuses the
+  propagation engine.  Known-ellipse half-orbit cases recover the input
+  semi-major axis and eccentricity; hyperbolic cases give a < 0, e > 1.
 - **Transfers**: expected delta-v from vis-viva and the plane-change identity.
   Hohmann raising and lowering are checked to be symmetric.
 - **Sequences**: final states and mass budgets are reproduced by a manual
   step-by-step propagation and a manual sequential rocket-equation
-  reference; two-body and DOP853 coasts are cross-checked for agreement.
+  reference; two-body and DOP853 coasts are cross-checked for agreement, and
+  the J2-perturbed DOP853 coast is checked against a manual step-by-step
+  numerical propagation (with a non-zero drift versus central gravity to
+  prove the perturbation is applied).
 
-Recorded accuracies (from the Phase 5 suite): independent-propagation position
-error below `1e-6` km and velocity error below `1e-6` km/s for all Lambert
-transfer cases; transfer delta-v matches analytic references to relative
-`1e-9`; sequence final state matches the independent benchmark to `1e-6` km /
-`1e-9` km/s.
+Recorded accuracies (from the Phase 5 suite): Lambert departure/arrival
+velocities agree with the independent conic reference to better than
+`1e-9` km/s on well-conditioned cases (typically `1e-11` to `1e-15` km/s),
+`1.1e-10` km/s at 179.9999 degrees and `4.0e-8` km/s at 179.999999 degrees;
+endpoint closure is below `1e-6` km (1 mm).  Closer than about `1e-8` rad to
+exact antipodal the transfer plane is numerically undefined, so the velocity is
+not comparable with an arbitrarily oriented reference plane even though the
+endpoint still closes.  Transfer delta-v matches analytic references to
+relative `1e-9`; sequence final state matches the independent benchmark to
+`1e-6` km / `1e-9` km/s.
 
 ## 10. Known limitations
 
-- The Lambert solver finds the zero-revolution arc for the requested geometry
-  and time of flight; it does not expose or enumerate multi-revolution
-  solutions.
+- The Lambert solver returns the requested zero-revolution arc only; it does
+  not expose or enumerate multi-revolution solutions.  A request that would
+  require a multi-revolution branch is rejected, not silently solved.
+- The Lambert seed uses the universal-variable formulation, which is
+  ill-conditioned very close to the parabolic boundary (`y -> 0`, extremely
+  short flights).  Such cases raise `RuntimeError` rather than returning an
+  inaccurate state.
+- Exact 180-degree transfers are degenerate in plane orientation; a
+  deterministic plane is selected.  The speed along that arc is unique for a
+  given time of flight.
 - The Lambert solver assumes two-body central gravity; perturbed or multi-body
   intercepts are not modelled.
 - Combined plane change folds the entire plane change into the departure burn

@@ -1,15 +1,17 @@
 """Tests for the Lambert boundary-value solver.
 
-Independent validation strategy:
+Validation strategy:
 
-The reference answers are generated from known orbital geometry (circular
-orbit, known ellipse) and by re-propagating the returned departure state with
-``orbitops.core.propagation.propagate_two_body`` — which is a completely
-independent universal-variable propagator.  The Lambert function is *never*
-used to generate its own reference answer.
+- Analytic references from known geometry (circular orbit, known ellipse).
+- Endpoint closure: the returned departure state is re-propagated with
+  ``orbitops.core.propagation.propagate_two_body`` and compared to ``r2`` and
+  the returned ``v2``.  This reuses the project's propagation engine, so it is
+  a mutual-consistency/closure check, *not* an independent validation of the
+  solver.
+- Independent validation against conic geometry is in
+  ``test_lambert_independent.py`` / ``lambert_reference.py``.
 
-Tolerances are recorded explicitly and asserted against the independent
-propagation.
+Tolerances are recorded explicitly and asserted against these references.
 """
 
 from __future__ import annotations
@@ -38,8 +40,8 @@ def _magnitude(vec):
 def _validate_by_propagation(r1, r2, tof, result, short=True):
     """Re-propagate departure state; assert it reaches r2 at ``tof``.
 
-    This is the independent check: it uses the project's two-body
-    universal-variable propagator, not the Lambert solver.
+    Closure/consistency check: it uses the project's two-body propagator,
+    which is the same engine the solver polishes against.
     """
     prop = propagate_two_body(r1, result["v1_km_s"], tof, MU)
     pos_err = _magnitude((prop.state.position[i] - r2[i]) for i in range(3))
@@ -126,9 +128,13 @@ class TestLambertHyperbolic:
 
     def test_short_time_of_flight_hyperbolic_departure(self):
         """A very short transfer between two points at the same radius gives
-        a hyperbolic departure (a < 0, e > 1)."""
+        a hyperbolic departure (a < 0, e > 1) on the short-way arc.
+
+        Note: at 60 degrees and 1500 s the short-way solution is elliptic
+        (a > 0); 300 s lies in the hyperbolic regime for this geometry.
+        """
         radius = 10000.0
-        tof = 1500.0
+        tof = 300.0
         r1 = (radius, 0.0, 0.0)
         r2 = (
             radius * math.cos(math.radians(60)),
@@ -159,6 +165,10 @@ class TestLambertShortVsLongWay:
 
         assert result_short["transfer_type"] == "short_way"
         assert result_long["transfer_type"] == "long_way"
+        # The long-way request must be the 3*pi/2 arc, not a multi-revolution
+        # short-direction orbit (the defect in the original shooting solver).
+        assert result_short["swept_angle_rad"] == pytest.approx(math.pi / 2.0, abs=1e-6)
+        assert result_long["swept_angle_rad"] == pytest.approx(-1.5 * math.pi, abs=1e-6)
 
         pos_s, vel_s = _validate_by_propagation(r1, r2, 2400.0, result_short)
         pos_l, vel_l = _validate_by_propagation(r1, r2, 30000.0, result_long)

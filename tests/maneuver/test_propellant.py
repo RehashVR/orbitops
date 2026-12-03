@@ -137,3 +137,16 @@ class TestSequenceBudget:
                 maneuvers=maneuvers,
                 dry_mass_limit_kg=900.0,
             )
+
+    def test_sequence_budget_dry_mass_violated_on_later_burn(self):
+        """The dry-mass limit is enforced after every burn, not only the first."""
+        maneuvers = [
+            {"delta_v_km_s": 0.25, "specific_impulse_s": 300.0},
+            {"delta_v_km_s": 0.25, "specific_impulse_s": 300.0},
+        ]
+        with pytest.raises(ValueError, match="violates dry-mass limit after burn 2"):
+            sequence_budget(
+                initial_mass_kg=1000.0,
+                maneuvers=maneuvers,
+                dry_mass_limit_kg=900.0,
+            )

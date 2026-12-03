@@ -222,7 +222,7 @@ def sequence_budget(
             delta_v,
             isp,
             g0_m_s2=g0_m_s2,
-            dry_mass_limit_kg=dry_mass_limit_kg if i == 0 else None,
+            dry_mass_limit_kg=dry_mass_limit_kg,
         )
 
         # Check dry-mass limit after each burn

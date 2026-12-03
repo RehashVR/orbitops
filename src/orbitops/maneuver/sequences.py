@@ -66,6 +66,7 @@ def _coast(
     to_epoch,
     mu_km3_s2: float,
     coast_model: str,
+    force_models=None,
 ) -> FramedState:
     """Propagate a framed state from ``from_epoch`` to ``to_epoch``.
 
@@ -95,7 +96,8 @@ def _coast(
             vz=result.state.vz,
         )
     elif coast_model == "dop853":
-        force_models = [CentralGravity(mu_km3_s2)]
+        if force_models is None:
+            force_models = [CentralGravity(mu_km3_s2)]
         outcome = propagate_numerical(
             state,
             start=from_epoch,
@@ -137,6 +139,7 @@ def execute_sequence(
     dry_mass_limit_kg: Optional[float] = None,
     initial_mass_kg: float = 1000.0,
     coast_model: str = "two_body",
+    force_models=None,
 ) -> dict:
     """Execute an ordered sequence of impulsive maneuvers.
 
@@ -168,6 +171,10 @@ def execute_sequence(
         initial_mass_kg: Initial spacecraft mass before the first burn [kg].
             Only used when ``propellant_model`` is True.
         coast_model: Coast propagation model, ``"two_body"`` or ``"dop853"``.
+        force_models: Optional force-model list for the DOP853 coast (e.g.
+            ``[CentralGravity(mu), J2()]``).  Defaults to central gravity only.
+            Only valid with ``coast_model="dop853"``; the two-body propagator is
+            unperturbed.
 
     Returns:
         A dictionary with keys:
@@ -200,6 +207,8 @@ def execute_sequence(
         raise ValueError(f"gravitational parameter must be finite and positive, got {mu_km3_s2}.")
     if coast_model not in _COAST_MODELS:
         raise ValueError(f"unknown coast model '{coast_model}'; expected one of {_COAST_MODELS}.")
+    if force_models is not None and coast_model != "dop853":
+        raise ValueError("force_models are only supported with coast_model='dop853'.")
     if propellant_model and (not math.isfinite(initial_mass_kg) or initial_mass_kg <= 0.0):
         raise ValueError(
             "initial_mass_kg must be finite and positive when using a propellant model."
@@ -239,7 +248,9 @@ def execute_sequence(
         delta_v = maneuver["delta_v"]
 
         # Coast to the maneuver epoch (exact event-time handling).
-        current_state = _coast(current_state, current_epoch, epoch, mu_km3_s2, coast_model)
+        current_state = _coast(
+            current_state, current_epoch, epoch, mu_km3_s2, coast_model, force_models
+        )
         current_epoch = epoch
 
         # Validate the delta-v before applying.
@@ -289,7 +300,9 @@ def execute_sequence(
             per_burn_budgets.append(budget)
 
     # --- Final coast to the analysis epoch ---
-    current_state = _coast(current_state, current_epoch, final_epoch, mu_km3_s2, coast_model)
+    current_state = _coast(
+        current_state, current_epoch, final_epoch, mu_km3_s2, coast_model, force_models
+    )
 
     transfer_time = _epoch_delta_seconds(
         initial_epoch if initial_epoch is not None else initial_state.epoch,
