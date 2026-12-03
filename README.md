@@ -33,7 +33,8 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 | Access windows (AOS/LOS, max elevation, azimuths, duration) | Implemented, tested | Mask-crossing residual + boundary cases |
 | Eclipse prediction (sunlight / penumbra / umbra) | Implemented, tested | Independent conical geometry |
 | Orbital events (node, perigee, apogee) | Implemented, tested | Independent geometric references |
-| J2 perturbation, drag, SRP | Not implemented | Deferred |
+| Numerical propagation (DOP853) | Implemented, tested | Independent analytical references + two-body comparison |
+| Central gravity, J2, drag, SRP, third-body force models | Implemented, tested | Independent analytical references |
 | Maneuver planning | Not implemented | Deferred |
 | AI copilot, LLM orchestration, FastAPI | Not implemented | Deferred (no LLM dependencies) |
 

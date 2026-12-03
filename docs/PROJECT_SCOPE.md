@@ -3,7 +3,7 @@
 ## 1. Functional Requirements (MVP)
 
 ### 1.1 Astrodynamics & Orbit Propagation
-- **FR-1:** Propagate satellite states using the two-body (Keplerian) universal-variable model and SGP4/TLE. J2-perturbed propagation is deferred.
+- **FR-1:** Propagate satellite states using the two-body (Keplerian) universal-variable model, SGP4/TLE, and deterministic numerical propagation with composable force models (central gravity, Earth J2 oblateness, atmospheric drag, solar radiation pressure, Sun/Moon third-body gravity) implemented in Phase 4.
 - **FR-2:** Convert between Classical Orbital Elements (COE: $a, e, i, \Omega, \omega, \nu$) and Cartesian state vectors ($\mathbf{r}, \mathbf{v}$) in an abstract right-handed inertial frame, and transform explicitly-framed states between TEME, GCRS and ITRS.
 - **FR-3:** Support standard time scales (UTC, TAI, TT, UT1) and epoch conversions with leap-second and Earth-orientation handling.
 
@@ -35,7 +35,7 @@
 
 | Area | In-Scope (MVP) | Out-of-Scope (Post-MVP) |
 | :--- | :--- | :--- |
-| **Force Models** | Two-body, SGP4 (WGS-72) | J2 perturbation, high-order gravity harmonics (EGM2008), atmospheric drag (NRLMSISE-00), SRP, third-body |
+| **Force Models** | Two-body, SGP4 (WGS-72); numerical propagation with central gravity, J2, drag, SRP and Sun/Moon third-body (Phase 4) | J3+ and higher-order gravity harmonics (EGM2008), operational density models (NRLMSISE-00) |
 | **Maneuvers** | Impulsive $\Delta v$ (Hohmann, plane change) | Finite-burn/low-thrust optimization, Lambert targeting |
 | **Operations** | Single-satellite analysis, single/multi-station access | Constellation scheduling, automated collision avoidance |
 | **Data** | Manual TLE/COE input, local JSON/CSV | Live telemetry ingestion, CCSDS/XTCE parsing, ground-station hardware links |

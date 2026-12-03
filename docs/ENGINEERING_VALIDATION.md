@@ -334,14 +334,17 @@ explicitly rather than silently ignored.
 | Suite | Tests | Result |
 |-------|-------|--------|
 | `tests/core/` (Phase 1A regression) | 79 | All pass |
+| `tests/core/dynamics/` (Phase 4 force models) | 46 | All pass |
 | `tests/propagation/test_two_body.py` | 19 | All pass |
 | `tests/propagation/test_two_body_dop853.py` | 29 | All pass |
 | `tests/propagation/test_sgp4.py` | 32 | All pass |
+| `tests/propagation/test_numerical.py` (Phase 4 propagator) | 8 | All pass |
+| `tests/propagation/test_perturbation_analysis.py` (Phase 4) | 5 | All pass |
 | `tests/time/test_time_systems.py` | 33 | All pass |
 | `tests/frames/test_transformations.py` | 20 | All pass |
 | `tests/test_state.py` | 10 | All pass |
 | `tests/mission/` (Phase 3) | 166 | All pass |
-| **Total** | **388** | **0 failed, 0 skipped** |
+| **Total** | **447** | **0 failed, 0 skipped** |
 
 - `pytest`, `ruff check`, and `ruff format --check` all clean.
 - Tests require no network access; IERS auto-download is disabled (ADR-010).
@@ -576,6 +579,62 @@ Degenerate cases are reported as absent rather than manufactured:
 | Independent conical-shadow vector algebra | Eclipse regime classification |
 | Period and node spacing geometry | Node and radial event timing |
 | $a(1-e)$, $a(1+e)$ | Perigee / apogee radii |
+
+## 14. Numerical Propagation (Phase 4)
+
+### 14.1 Numerical propagator
+
+The Phase 4 numerical propagator (``orbitops.core.propagation.numerical``) integrates
+the Cartesian equations of motion
+
+    dr/dt = v
+    dv/dt = a_total = sum of force-model accelerations
+
+using ``scipy.integrate.solve_ivp`` with the DOP853 method in the GCRS frame.
+
+Validation
+----------
+- **Central gravity only:** numerical propagation matches the independent
+  universal-variable two-body propagator (which shares no code with the DOP853
+  integrator) to better than 1e-4 km over 30-minute arcs, and to the DOP853
+  reference at the integrator tolerance.
+- **Forward/backward round-trip:** propagating forward then backward returns to
+  the initial state to better than 1e-3 km over 30-minute arcs.
+- **Integration failure handling:** a non-successful solver status is reported
+  in the result and never silently accepted.
+- **GCRS frame enforcement:** non-GCRS states (TEME, ITRS, abstract) are
+  rejected with a descriptive error.
+
+### 14.2 Force models
+
+Each force model is validated independently against an independent analytical
+reference computed with plain arithmetic (not the model under test):
+
+- **Central gravity:** magnitude ``mu / r^2`` directed inward; singular at the
+  Earth centre.
+- **J2:** equatorial, polar and inclined configurations match the published
+  closed-form vector equation; the frame transform (GCRS -> ITRS -> GCRS)
+  preserves the acceleration as a free vector.
+- **Atmospheric drag:** zero drag for zero effective area; acceleration opposes
+  the relative atmospheric velocity; scales linearly with density, drag
+  coefficient and area-to-mass; out-of-range altitudes are rejected.
+- **Solar radiation pressure:** magnitude ``P * Cr * (A/m) * (AU/d)^2 * eta``,
+  directed away from the Sun; inverse-square scaling; full umbra yields zero
+  direct SRP; zero coefficient yields zero acceleration.
+- **Third-body gravity:** differential (tidal) form with the Earth-origin term
+  subtracted; Sun and Moon contributions verified against independent vector
+  references.
+
+### 14.3 Perturbation analysis
+
+``orbitops.core.propagation.perturbation.compare_trajectories`` compares two
+trajectories and reports position/velocity differences, classical element
+variations (with None for circular/equatorial singularities), specific energy
+and angular momentum differences. It is used to confirm that:
+- adding J2 produces a nonzero secular RAAN drift for inclined orbits;
+- adding drag decreases specific orbital energy;
+- adding Sun third-body gravity produces a nonzero trajectory difference;
+- the total acceleration equals the sum of the individual force contributions.
 
 ## 15. Known Limitations
 

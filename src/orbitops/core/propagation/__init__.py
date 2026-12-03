@@ -1,5 +1,7 @@
-"""Two-body Keplerian and SGP4 propagation subsystem."""
+"""Two-body Keplerian, SGP4 and numerical propagation subsystem."""
 
+from .numerical import NumericalPropagationResult, NumericalPropagator, propagate_numerical
+from .perturbation import TrajectoryComparison, compare_trajectories
 from .sgp4 import (
     TLE,
     DecayedOrbitError,
@@ -19,6 +21,13 @@ __all__ = [
     "PropagationResult",
     "TwoBodyPropagator",
     "propagate_two_body",
+    # Numerical
+    "NumericalPropagationResult",
+    "NumericalPropagator",
+    "propagate_numerical",
+    # Perturbation analysis
+    "TrajectoryComparison",
+    "compare_trajectories",
     # SGP4 / TLE
     "DecayedOrbitError",
     "SGp4Result",

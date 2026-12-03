@@ -42,7 +42,19 @@ and never silently substitutes one for the other.
 - **pytest:** Unit, integration, and numerical regression testing.
 - **Ruff:** Fast linting and formatting.
 - **Hypothesis (optional):** Property-based testing for coordinate/state round-trip conversions.
-- **SciPy (development dependency only):** `scipy.integrate.solve_ivp` with DOP853 provides an independent Cartesian integration benchmark for validating the two-body propagator. It is deliberately *not* a runtime dependency — the production propagation API uses only NumPy.
+- **SciPy 1.18.1+ (runtime dependency):** `scipy.integrate.solve_ivp` with DOP853 powers the production numerical propagator (`orbitops.core.propagation.numerical`). Promoted from a development-only benchmark dependency in Phase 4 (ADR-016).
+
+## 5a. Numerical propagation and force models
+- **`orbitops.core.dynamics`:** Composable, stateless force models, each returning a GCRS acceleration [km/s^2] with full parameter metadata:
+  - Central gravity (point mass).
+  - Earth J2 oblateness (second-degree zonal harmonic, ADR-017).
+  - Atmospheric drag with a configurable exponential atmosphere (ADR-018).
+  - Cannonball solar radiation pressure (ADR-019).
+  - Third-body gravity from the Sun and Moon (ADR-020).
+- **`orbitops.core.dynamics.shadow_geometry`:** Shared conical shadow geometry and illumination-fraction calculation, used consistently by SRP and the Phase 3 eclipse service.
+- **`orbitops.core.dynamics.SpacecraftProperties`:** Validated spacecraft physical model (mass, drag area/coefficient, SRP area/coefficient) shared by drag and SRP.
+- **`orbitops.core.propagation.numerical`:** Deterministic numerical propagator (DOP853) with forward/backward propagation, explicit GCRS frame, configurable tolerances and max step, and explicit integration-failure handling (ADR-016).
+- **`orbitops.core.propagation.perturbation`:** Trajectory-comparison metrics between force-model configurations.
 
 ## 6. Visualization & Interface (MVP & Near-Term)
 - **CLI:** `Typer` for clean command-line workflows. Accepted per ADR-003 (implementation deferred to Phase 2+).

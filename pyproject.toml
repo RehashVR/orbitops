@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "astropy>=8.0.3",
     "numpy>=2.5.5",
+    "scipy>=1.18.1",
     "sgp4>=2.27",
 ]
 
@@ -20,7 +21,6 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
-    "scipy>=1.18.1",
 ]
 
 [tool.ruff]

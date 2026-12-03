@@ -48,13 +48,38 @@ This roadmap is structured into incremental phases so an aerospace engineering s
     are all covered.
   - Full Phase 1A and Phase 2 suites still passing unchanged.
 
-## Phase 4: Mission Analysis Extensions (future)
+## Phase 4: Perturbed Orbital Dynamics �?" COMPLETE
+- **Deliverables:**
+  - `orbitops.core.dynamics` �?" composable force models: central gravity, Earth J2
+    oblateness, atmospheric drag (configurable exponential atmosphere), cannonball
+    solar radiation pressure, and third-body gravity (Sun/Moon).
+  - `orbitops.core.propagation.numerical` �?" deterministic numerical propagator
+    using ``scipy.integrate.solve_ivp`` with DOP853, forward and backward
+    propagation, explicit GCRS frame, configurable tolerances and max step.
+  - `orbitops.core.propagation.perturbation` �?" trajectory comparison metrics
+    (position/velocity, classical elements, energy, angular momentum).
+  - `orbitops.core.dynamics.SpacecraftProperties` �?" validated physical model
+    shared by drag and SRP.
+  - ``orbitops.core.dynamics.shadow_geometry`` �?" shared conical shadow and
+    illumination-fraction calculation used consistently by SRP and eclipse.
+  - SciPy promoted to a runtime dependency (``pyproject.toml``, ``uv.lock``).
+- **Completion Criteria:**
+  - All force models independently validated against independent analytical
+    references.
+  - Numerical central-gravity propagation matches the universal-variable
+    two-body propagator; forward/backward round-trip verified.
+  - J2 secular RAAN and argument-of-perigee drift match analytical predictions.
+  - Drag produces orbital energy loss; SRP points away from the Sun with
+    inverse-square scaling; third-body uses the differential (tidal) form.
+  - Full Phase 1–3 regression suite (388 tests) still passing unchanged.
+
+## Phase 5: Mission Analysis Extensions (future)
 - Finite-burn and limited-thrust modeling.
-- J2 and higher-order gravity field perturbations.
+- J3 and higher-order gravity field perturbations.
 - Station-network scheduling and dynamical opportunity search.
 - Constellation and cluster analysis.
 
-## Phase 5: AI Copilot & API Surface (future)
+## Phase 6: AI Copilot & API Surface (future)
 - Provider-agnostic LLM tool-calling layer over the mission services.
 - FastAPI HTTP surface with typed request/response schemas.
 - Deterministic-to-LLM boundary enforcement tests.

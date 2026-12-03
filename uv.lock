@@ -132,6 +132,7 @@ source = { editable = "." }
 dependencies = [
     { name = "astropy" },
     { name = "numpy" },
+    { name = "scipy" },
     { name = "sgp4" },
 ]
 
@@ -139,13 +140,13 @@ dependencies = [
 dev = [
     { name = "pytest" },
     { name = "ruff" },
-    { name = "scipy" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "astropy", specifier = ">=8.0.3" },
     { name = "numpy", specifier = ">=2.5.5" },
+    { name = "scipy", specifier = ">=1.18.1" },
     { name = "sgp4", specifier = ">=2.27" },
 ]
 
@@ -153,7 +154,6 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "scipy", specifier = ">=1.18.1" },
 ]
 
 [[package]]

@@ -51,6 +51,7 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
 - Pure numerical functions with explicit units (position [km], velocity [km/s], time [s], gravitational parameter [km^3/s^2], angles [rad]) and reference frames.
 - Stateless where possible; all state passed explicitly.
 - Zero external network or LLM dependencies.
+- **Numerical propagation (Phase 4):** deterministic Cowell-style integration via `scipy.integrate.solve_ivp` (DOP853) in the GCRS frame, with composable force models (central gravity, Earth J2, atmospheric drag, solar radiation pressure, Sun/Moon third-body gravity), explicit integration-failure handling, and full provenance. TEME/ITRS/abstract states are rejected and must be transformed explicitly via the frames API.
 
 ### 3.2 Mission Analysis Services
 - Composes core astrodynamics functions into mission-level workflows (e.g., propagating over a 24-hour window and computing ground-station passes).

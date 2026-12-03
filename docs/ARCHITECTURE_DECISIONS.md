@@ -474,6 +474,147 @@ duration, which is simply `detection_resolution_seconds <= that duration`.
 
 ---
 
+## ADR-016: Numerical propagation with DOP853 and composable force models
+
+**Status:** Accepted  
+**Phase:** 4
+
+**Decision:** OrbitOps gains a production numerical propagator built on
+``scipy.integrate.solve_ivp`` with the DOP853 Runge-Kutta method, integrating
+the Cartesian equations of motion ``dr/dt = v``, ``dv/dt = a_total`` where the
+total acceleration is the sum of independently evaluated force models.
+
+**Rationale:**
+- DOP853 is an 8th-order explicit Runge-Kutta method with dense output, well
+  suited to orbital propagation and already validated independently in the
+  Phase 2 test suite.
+- Composing force models keeps each perturbation separately testable and lets
+  mission analysts enable exactly the physics they need.
+- SciPy becomes a runtime dependency (moved from dev) because the production
+  numerical propagator imports it.
+
+**Consequences:**
+- ``orbitops.core.propagation`` gains ``NumericalPropagator`` and
+  ``NumericalPropagationResult``, plus ``orbitops.core.dynamics`` with central
+  gravity, J2, atmospheric drag, solar radiation pressure and third-body
+  gravity.
+- The integration frame is explicitly GCRS; TEME/ITRS/abstract states are
+  rejected and must be transformed explicitly via the frames API.
+- Event-time integration failure is never silently accepted: a non-successful
+  solver status is reported in the result.
+- Separate absolute tolerances are used for position and velocity.
+
+**Revisit trigger:** A requirement for a different integrator order, adaptive
+output, or event detection (e.g. atmosphere entry).
+
+---
+
+## ADR-017: Earth J2 oblateness model
+
+**Status:** Accepted  
+**Phase:** 4
+
+**Decision:** The J2 perturbation uses the standard second-degree zonal harmonic
+acceleration evaluated in an Earth-equatorial frame (z = rotation axis, ITRS)
+and rotated back to GCRS via astropy's frame transformations, using the
+project's existing Earth constants (mu, Re) and J2 = 1.08262668e-3.
+
+**Rationale:**
+- Reusing astropy's GCRS<->ITRS path avoids implementing precession, nutation or
+  Earth-rotation mathematics manually.
+- The project's existing gravitational constant and equatorial radius are
+  preserved; no new gravity constants are introduced silently.
+
+**Consequences:**
+- Only the J2 zonal harmonic is included; J3+, tesseral and sectorial terms
+  are out of scope for Phase 4.
+- The acceleration is axisymmetric about the rotation axis.
+
+**Revisit trigger:** A requirement for higher-order gravity or spherical
+harmonics.
+
+---
+
+## ADR-018: Atmospheric drag model
+
+**Status:** Accepted  
+**Phase:** 4
+
+**Decision:** Drag is modelled as
+``a = -0.5 * rho * Cd * (A/m) * |v_rel| * v_rel`` in ITRS, where the atmosphere
+co-rotates with Earth and density comes from a configurable exponential model.
+All atmospheric parameters (reference density, reference altitude, scale height,
+valid altitude range) must be explicitly configured; out-of-range queries are
+rejected rather than extrapolated.
+
+**Rationale:**
+- Explicit configuration avoids hidden defaults that imply a particular
+  spacecraft or atmosphere.
+- Rejecting out-of-range altitudes prevents silent extrapolation errors.
+- A separately licensed empirical model (e.g. NRLMSIS) can be added later
+  through the ``AtmosphericDensity`` interface without changing the drag model.
+
+**Consequences:**
+- NRLMSIS 2.0/2.1 are not integrated in Phase 4.
+- Atmospheric winds are neglected.
+
+**Revisit trigger:** A requirement for an operational density model.
+
+---
+
+## ADR-019: Solar radiation pressure model
+
+**Status:** Accepted  
+**Phase:** 4
+
+**Decision:** SRP uses the cannonball (spherical spacecraft) model
+``a = P * Cr * (A/m) * (AU/d)^2 * eta`` directed away from the Sun, with the
+Sun position from astropy's built-in solar ephemeris (geometric GCRS, no
+network). The illumination fraction ``eta`` comes from the shared conical
+shadow geometry in ``orbitops.core.dynamics.shadow_geometry``, consistent with
+the Phase 3 eclipse classification.
+
+**Rationale:**
+- Reusing the shared shadow geometry keeps eclipse classification and SRP
+  attenuation consistent.
+- The cannonball assumption is explicit; attitude-dependent area, albedo and
+  thermal radiation are out of scope.
+
+**Consequences:**
+- Full umbra yields zero direct SRP; full sunlight yields full SRP.
+- Earth albedo, infrared and thermal radiation are not modelled.
+
+**Revisit trigger:** A requirement for attitude-dependent or thermal radiation
+models.
+
+---
+
+## ADR-020: Third-body gravitational attraction (Sun and Moon)
+
+**Status:** Accepted  
+**Phase:** 4
+
+**Decision:** Third-body acceleration uses the differential (tidal) form
+``a = mu_b * [ (r_b - r)/|r_b - r|^3 - r_b/|r_b|^3 ]`` with Sun and Moon
+positions from astropy's built-in ephemeris (geometric GCRS positions at the
+same epoch, no external JPL kernels, no automatic download). The Earth-origin
+term is always subtracted.
+
+**Rationale:**
+- The differential form correctly accounts for the acceleration of the
+  Earth-centred origin.
+- Built-in astropy ephemerides satisfy the offline-reproducibility requirement.
+
+**Consequences:**
+- Geometric (non-light-time-corrected) positions are used, appropriate for
+  Newtonian gravity.
+- Only Sun and Moon are supported in Phase 4.
+
+**Revisit trigger:** A requirement for additional bodies or an external
+ephemeris.
+
+---
+
 ## Summary of Decisions
 
 | ADR | Decision | Status | Phase |
@@ -493,3 +634,8 @@ duration, which is simply `detection_resolution_seconds <= that duration`.
 | ADR-013 | Conical shadow model with the built-in astropy solar ephemeris | Accepted | 3 |
 | ADR-014 | Degenerate orbital cases are reported as absent, not manufactured | Accepted | 3 |
 | ADR-015 | Pass detection uses recursive subdivision with an explicit guarantee | Accepted | 3 audit |
+| ADR-016 | Numerical propagation with DOP853 and composable force models | Accepted | 4 |
+| ADR-017 | Earth J2 oblateness model | Accepted | 4 |
+| ADR-018 | Atmospheric drag model | Accepted | 4 |
+| ADR-019 | Solar radiation pressure model | Accepted | 4 |
+| ADR-020 | Third-body gravitational attraction (Sun and Moon) | Accepted | 4 |
