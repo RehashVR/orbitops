@@ -15,6 +15,7 @@ Design notes:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from astropy.time import Time
@@ -269,17 +270,38 @@ class AccessWindows:
         station_id: Station identifier.
         windows: Access windows in time order.
         provenance: Provenance of the analysis.
+        detection_resolution_seconds: Temporal resolution used to decide that a
+            pass is absent [s]. Intervals whose endpoints are both below the
+            mask are subdivided to this width before being declared pass-free.
+        observed_elevation_rate_deg_s: Largest |d(elevation)/dt| observed while
+            scanning [deg/s]. Reported as a diagnostic only; the detection
+            guarantee below does not depend on it.
+        shortest_detectable_pass_seconds: Shortest pass duration the analysis
+            guarantees to detect. By construction this equals the detection
+            resolution [s], because after recursive refinement every leaf
+            interval is at most that wide.
     """
 
     station_id: str
     windows: tuple[AccessWindow, ...]
     provenance: MissionProvenance
+    detection_resolution_seconds: float = 0.0
+    observed_elevation_rate_deg_s: float = 0.0
+    shortest_detectable_pass_seconds: float = float("inf")
 
     def to_dict(self) -> dict[str, object]:
+        shortest = self.shortest_detectable_pass_seconds
         return {
             "station_id": self.station_id,
             "windows": [w.to_dict() for w in self.windows],
             "provenance": self.provenance.to_dict(),
+            "detection": {
+                "resolution_seconds": self.detection_resolution_seconds,
+                "observed_elevation_rate_deg_s": self.observed_elevation_rate_deg_s,
+                "shortest_detectable_pass_seconds": (
+                    None if not math.isfinite(shortest) else shortest
+                ),
+            },
         }
 
 
@@ -351,10 +373,17 @@ class OrbitalEvent:
         kind: Event kind: "ascending_node", "descending_node", "perigee" or
             "apogee".
         epoch: Epoch of the event.
-        position: Position vector in the analysis frame [km].
-        velocity: Velocity vector in the analysis frame [km/s].
+        position: Position vector in the analysis frame [km]. For a node this
+            vector has zero z by construction, because the node is defined on
+            *that frame's* equator (TEME for TLE analyses, ITRS for typical
+            state analyses). A node in one frame is not a node in another.
+        velocity: Velocity vector in the analysis frame [km/s]. For a node,
+            ``vz`` carries the ascending/descending sense.
         event_value: Value of the scalar event function at the event (should be
             ~0 for node crossings and radial turning points).
+
+    The frame in which the vectors and the equator are expressed is recorded on
+    the enclosing result's ``OrbitalEvents.provenance.reference_frame``.
     """
 
     kind: str

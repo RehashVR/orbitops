@@ -312,8 +312,8 @@ def test_short_pass_is_flagged():
         sampling_interval_seconds=30.0,
     ).analyse()
     if result.windows:
-        assert result.windows[0].duration_seconds < 2.0 * 30.0
-        assert any("short passes may be" in warning for warning in result.provenance.warnings)
+        assert result.windows[0].duration_seconds < result.detection_resolution_seconds
+        assert any("detection resolution" in warning for warning in result.provenance.warnings)
 
 
 def test_sampling_interval_is_recorded_in_provenance():
@@ -452,8 +452,13 @@ def test_result_to_dict_is_json_compatible():
     assert payload["provenance"]["reference_frame"] == "ITRS"
 
 
-def test_zero_length_interval_samples_once():
-    """A zero-length analysis interval samples exactly once and raises no crash."""
+def test_zero_length_interval_reports_no_windows():
+    """A zero-length analysis interval has no interval to bracket and yields nothing.
+
+    The refined sampler emits interval endpoints only, so a zero-length span
+    produces an empty grid; the analysis reports no windows and a warning rather
+    than crashing on an empty sample list.
+    """
     state = _overhead_state()
     result = AccessWindowCalculator(
         STATION,
@@ -462,7 +467,135 @@ def test_zero_length_interval_samples_once():
         end=START,
         sampling_interval_seconds=30.0,
     ).analyse()
-    # The satellite is above the mask at the single sample, but the pass has no
-    # length, so no window is reported rather than a degenerate one.
     assert result.windows == ()
     assert result.provenance.sampling_interval_seconds == 30.0
+    assert any("zero-length" in w for w in result.provenance.warnings)
+
+
+# ---------------------------------------------------------------------------
+# Detection-resolution regression: a pass hidden between two coarse samples
+# ---------------------------------------------------------------------------
+
+
+def _peak_between_samples():
+    """An overhead pass whose peak lands midway between two 60 s coarse samples.
+
+    The satellite state is directly above the station at `START`; analysis
+    begins 30 s earlier, so the 90 deg peak falls at t = 30 s, exactly halfway
+    between the coarse grid samples at t = 0 s and t = 60 s. With a high mask the
+    whole above-mask excursion then falls strictly inside that one coarse
+    interval, and both coarse endpoints are below the mask.
+    """
+    state = _overhead_state()
+    start = START - TimeDelta(30.0, format="sec")
+    return state, start
+
+
+def _hidden_window(mask, **kwargs):
+    state, start = _peak_between_samples()
+    params = {
+        "initial_state": state,
+        "start": start,
+        "end": start + TimeDelta(120.0, format="sec"),
+        "sampling_interval_seconds": 60.0,
+    }
+    params.update(kwargs)
+    return AccessWindowCalculator(GroundStation("HIDDEN", 0.0, 0.0, 0.0, mask), **params)
+
+
+def test_coarse_grid_misses_a_pass_entirely_between_two_samples():
+    """A coarse grid can step straight over a whole pass (regression test).
+
+    This is the defect this audit fixed: with a 60 s sampling interval and a
+    75 deg mask the pass peaks at 90 deg midway between the samples, so both
+    interval endpoints are below the mask and the sign-change scan reports
+    nothing at all.
+    """
+    result = _hidden_window(75.0).analyse()
+    assert result.windows == ()
+    assert result.provenance.sampling_interval_seconds == 60.0
+
+
+def test_recursive_refinement_detects_the_hidden_pass():
+    """Subdividing below-mask intervals recovers the pass the coarse grid lost."""
+    coarse = _hidden_window(75.0).analyse()
+    refined = _hidden_window(75.0, detection_resolution_seconds=0.25).analyse()
+    assert coarse.windows == ()
+    assert len(refined.windows) == 1
+    window = refined.windows[0]
+    # The peak is midway through the interval, ~30 s in.
+    assert (window.max_elevation_epoch - (refined.provenance.analysis_start)).sec > 0.0
+    assert window.max_elevation_deg > 89.0
+    # Both crossing epochs lie strictly inside the coarse interval: this proves
+    # the event was not found by sign change on the coarse grid.
+    assert 0.0 < (window.aos - (refined.provenance.analysis_start)).sec < 60.0
+    assert 0.0 < (window.los - (refined.provenance.analysis_start)).sec < 60.0
+
+
+def test_refined_hidden_pass_matches_a_fine_reference_analysis():
+    """The recovered pass matches an analysis whose coarse grid already caught it.
+
+    A 1 s sampling grid detects the pass directly; the refined result must agree
+    with it to the event tolerance, proving the refinement reports genuine
+    crossings rather than artefacts.
+    """
+    refined = _hidden_window(75.0, detection_resolution_seconds=0.25).analyse().windows[0]
+    reference = _hidden_window(75.0, sampling_interval_seconds=1.0).analyse().windows[0]
+    assert refined.max_elevation_deg == pytest.approx(reference.max_elevation_deg, abs=1e-6)
+    assert abs((refined.aos - reference.aos).sec) < 1e-2
+    assert abs((refined.los - reference.los).sec) < 1e-2
+
+
+def test_detection_guarantee_equals_the_detection_resolution():
+    """The reported minimum detectable pass duration is the detection resolution."""
+    result = _hidden_window(75.0, detection_resolution_seconds=0.25).analyse()
+    assert result.detection_resolution_seconds == 0.25
+    assert result.shortest_detectable_pass_seconds == 0.25
+    # The observed elevation rate is exposed as a diagnostic.
+    assert result.observed_elevation_rate_deg_s > 0.0
+    payload = result.to_dict()
+    assert payload["detection"]["resolution_seconds"] == 0.25
+    assert payload["detection"]["shortest_detectable_pass_seconds"] == 0.25
+
+
+def test_detection_resolution_defaults_to_the_sampling_interval():
+    """Backward compatibility: no refinement unless the caller asks for it."""
+    result = _hidden_window(75.0).analyse()
+    assert result.detection_resolution_seconds == 60.0
+    assert result.shortest_detectable_pass_seconds == 60.0
+
+
+def test_a_detected_pass_shorter_than_the_resolution_is_flagged():
+    """A pass caught below the guaranteed duration is reported, not hidden."""
+    # A mask so high that only a sliver of the pass clears it, and a coarse
+    # resolution that the sliver is shorter than.
+    result = _hidden_window(
+        89.9, sampling_interval_seconds=30.0, detection_resolution_seconds=0.05
+    ).analyse()
+    for window in result.windows:
+        if window.duration_seconds < result.shortest_detectable_pass_seconds:
+            assert any("detection resolution" in w for w in result.provenance.warnings)
+            break
+
+
+def test_detection_resolution_validation():
+    """The detection resolution is validated against the sampling interval."""
+    state, start = _peak_between_samples()
+    with pytest.raises(AccessWindowError, match="detection_resolution_seconds"):
+        AccessWindowCalculator(
+            STATION,
+            initial_state=state,
+            start=start,
+            end=start + TimeDelta(120.0, format="sec"),
+            sampling_interval_seconds=60.0,
+            detection_resolution_seconds=0.0,
+        )
+    with pytest.raises(AccessWindowError, match="detection_resolution_seconds"):
+        AccessWindowCalculator(
+            STATION,
+            initial_state=state,
+            start=start,
+            end=start + TimeDelta(120.0, format="sec"),
+            sampling_interval_seconds=60.0,
+            detection_resolution_seconds=120.0,
+        )

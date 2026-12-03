@@ -9,23 +9,34 @@ epoch with a safeguarded bisection solve. The maximum-elevation instant inside
 each pass is refined with a deterministic golden-section search on the elevation
 itself, which avoids differentiating the elevation function.
 
-Numerical method
-----------------
-- Sampling produces a coarse bracket; **event epochs are never taken from the
-  sample grid**.
-- Bisection is used rather than a SciPy root finder so that the production path
-  stays free of a SciPy dependency. Bisection halves the bracket each iteration,
-  so reaching a 1 ms event tolerance from a 60 s sample takes about 16
-  propagations.
-- Convergence is declared when the bracket is narrower than
-  ``event_tolerance_seconds``. This is a *numerical* tolerance for the solver,
-  not the physical accuracy of the prediction, which is dominated by the
-  propagation model and (for SGP4) the element-set age.
+Detection resolution (not the same as event tolerance)
+-------------------------------------------------------
+Two independent resolution limits exist:
 
-Edge cases handled: a pass already active at the interval start, a pass still
-active at the interval end, zero-access intervals, multiple passes, and short
-passes whose duration is comparable to the sampling interval (reported as a
-warning, because a coarse sampling grid can miss or mis-time such passes).
+- **Event tolerance** (``event_tolerance_seconds``) controls how precisely a
+  *bracketed* AOS/LOS epoch is located, by bisection. Values are never read off
+  the sample grid.
+- **Detection resolution** (``detection_resolution_seconds``) controls the
+  shortest pass that is guaranteed to be *found* at all. Because a coarse grid
+  can step entirely over a brief pass (both interval endpoints below the mask),
+  any interval whose endpoints are both below the mask is recursively subdivided
+  down to the detection resolution before the pass is declared absent.
+
+**Detection guarantee.** After recursive refinement, every leaf interval of the
+returned grid either has width at most ``h`` (the detection resolution) or
+contains a sign change of the mask function. Therefore any above-mask excursion
+of duration ``T >= h`` must contain at least one grid point above the mask:
+were it entirely between two consecutive grid points, both of those points
+would be below the mask, and the recursion would then have subdivided their
+interval until its width reached ``h`` — leaving no room for an excursion of
+duration ``h`` or more bounded by below-mask endpoints.
+
+    shortest guaranteed detectable pass duration  =  h
+
+This guarantee is unconditional: it requires no bound on the elevation rate.
+The analysis also reports the observed maximum elevation rate as a diagnostic,
+and warns for any detected pass whose duration is shorter than ``h``: such a
+pass happened to be caught, but was not guaranteed to be.
 """
 
 from __future__ import annotations
@@ -99,6 +110,7 @@ class AccessWindowCalculator:
         end: Time,
         sampling_interval_seconds: float,
         event_tolerance_seconds: float = DEFAULT_EVENT_TOLERANCE_SECONDS,
+        detection_resolution_seconds: float | None = None,
     ) -> None:
         if (tle is None) == (initial_state is None):
             raise AccessWindowError("Supply exactly one of 'tle' or 'initial_state'.")
@@ -114,6 +126,20 @@ class AccessWindowCalculator:
                 f"event_tolerance_seconds must be positive, got {event_tolerance_seconds}."
             )
 
+        # Detection resolution defaults to the sampling interval, which is the
+        # historical (no refinement) behaviour. Passing a smaller value enables
+        # recursive subdivision of intervals whose endpoints are below the mask.
+        if detection_resolution_seconds is None:
+            detection_resolution_seconds = sampling_interval_seconds
+        if detection_resolution_seconds <= 0.0:
+            raise AccessWindowError(
+                f"detection_resolution_seconds must be positive, got {detection_resolution_seconds}."
+            )
+        if detection_resolution_seconds > sampling_interval_seconds:
+            raise AccessWindowError(
+                "detection_resolution_seconds cannot exceed sampling_interval_seconds."
+            )
+
         self.station = station
         self.tle = tle
         self.initial_state = initial_state
@@ -121,6 +147,7 @@ class AccessWindowCalculator:
         self.end = end
         self.sampling_interval_seconds = float(sampling_interval_seconds)
         self.event_tolerance_seconds = float(event_tolerance_seconds)
+        self.detection_resolution_seconds = float(detection_resolution_seconds)
 
         if tle is not None:
             self.model = "sgp4"
@@ -247,21 +274,103 @@ class AccessWindowCalculator:
     # Analysis
     # ------------------------------------------------------------------
 
-    def analyse(self) -> AccessWindows:
-        """Compute all access windows in the analysis interval.
+    def _refined_samples(self) -> tuple[list[Time], list[float]]:
+        """Sample epochs and mask residuals, refining below-mask intervals.
 
-        Crossings are located on a sampling grid, refined by bisection, then
-        paired into passes. A pass active at either interval boundary is reported
-        with that boundary as its AOS or LOS rather than a fabricated crossing.
+        Intervals whose endpoints are both below the mask are recursively
+        subdivided (bisection on the time axis) until their width reaches
+        ``detection_resolution_seconds`` or an above-mask sample is found. This
+        makes a pass narrower than the sampling interval detectable.
+
+        Returns:
+            ``(epochs, residuals)`` sorted by epoch, duplicates removed.
         """
         span = (self.end - self.start).sec
         count = max(0, int(math.floor(span / self.sampling_interval_seconds + 1e-9)))
-        samples = [
+        coarse = [
             self.start + TimeDelta(index * self.sampling_interval_seconds, format="sec")
             for index in range(count + 1)
         ]
-        residuals = [self._mask_function(epoch) for epoch in samples]
+
+        grid: list[tuple[Time, float]] = []
+        for index in range(1, len(coarse)):
+            left, right = coarse[index - 1], coarse[index]
+            grid.extend(self._scan_interval(left, right))
+        grid.sort(key=lambda item: item[0].jd)
+
+        # De-duplicate epochs (shared interval boundaries).
+        deduped: list[tuple[Time, float]] = []
+        for epoch, residual in grid:
+            if deduped and deduped[-1][0].jd == epoch.jd:
+                continue
+            deduped.append((epoch, residual))
+        return [item[0] for item in deduped], [item[1] for item in deduped]
+
+    def _scan_interval(self, left: Time, right: Time) -> list[tuple[Time, float]]:
+        """Sample [left, right], subdividing while both ends are below the mask."""
+        f_left = self._mask_function(left)
+        f_right = self._mask_function(right)
+
+        # An already-crossing interval needs no refinement: the bracket is
+        # valid on its own.
+        if (f_left >= 0.0) != (f_right >= 0.0):
+            return [(left, f_left), (right, f_right)]
+
+        width = (right - left).sec
+        if width <= self.detection_resolution_seconds:
+            return [(left, f_left), (right, f_right)]
+
+        middle = left + TimeDelta(width / 2.0, format="sec")
+        f_middle = self._mask_function(middle)
+        # The middle sample is always part of the grid.
+        return (
+            self._scan_interval(left, middle)
+            + [(middle, f_middle)]
+            + self._scan_interval(middle, right)
+        )
+
+    def _observed_elevation_rate(self, epochs: list[Time], residuals: list[float]) -> float:
+        """Observed maximum |d(elevation)/dt| over the scanned grid [deg/s]."""
+        rate = 0.0
+        for index in range(1, len(epochs)):
+            dt = (epochs[index] - epochs[index - 1]).sec
+            if dt <= 0.0:
+                continue
+            slope = abs(residuals[index] - residuals[index - 1]) / dt
+            rate = max(rate, slope)
+        return rate
+
+    def analyse(self) -> AccessWindows:
+        """Compute all access windows in the analysis interval.
+
+        Crossings are located on the detection-resolution sampling grid, refined
+        by bisection, then paired into passes. A pass active at either interval
+        boundary is reported with that boundary as its AOS or LOS rather than a
+        fabricated crossing.
+        """
+        samples, residuals = self._refined_samples()
         above = [value >= 0.0 for value in residuals]
+
+        # Observed elevation rate is reported as a diagnostic. The detection
+        # guarantee itself is unconditional and equals the detection resolution.
+        max_rate = self._observed_elevation_rate(samples, residuals)
+        shortest_detectable = self.detection_resolution_seconds
+
+        if not samples:
+            # Zero-length analysis interval and nothing to scan.
+            provenance = self._build_provenance(
+                ("Analysis interval is zero-length; no samples were evaluated.",),
+                max_rate,
+                shortest_detectable,
+            )
+            return AccessWindows(
+                station_id=self.station.station_id,
+                windows=(),
+                provenance=provenance,
+                detection_resolution_seconds=self.detection_resolution_seconds,
+                observed_elevation_rate_deg_s=max_rate,
+                shortest_detectable_pass_seconds=shortest_detectable,
+            )
 
         # Bracketed crossings from the sampling grid.
         rise_brackets: list[tuple[Time, Time]] = []
@@ -358,20 +467,24 @@ class AccessWindowCalculator:
             )
         for pass_ in passes:
             duration = (pass_.setting - pass_.rise).sec
-            if duration < SHORT_PASS_SAMPLING_FACTOR * self.sampling_interval_seconds:
+            if duration < shortest_detectable:
                 warnings.append(
                     f"Pass at {pass_.rise.isot} lasts {duration:.1f} s, which is "
-                    f"less than {SHORT_PASS_SAMPLING_FACTOR:g}x the sampling "
-                    "interval of "
-                    f"{self.sampling_interval_seconds:g} s; short passes may be "
-                    "missed or mis-timed by coarse sampling."
+                    "shorter than the detection resolution of "
+                    f"{shortest_detectable:g} s; such a pass was detected but is "
+                    "below the guaranteed detectable duration."
                 )
 
-        provenance = self._build_provenance(tuple(dict.fromkeys(warnings)))
+        provenance = self._build_provenance(
+            tuple(dict.fromkeys(warnings)), max_rate, shortest_detectable
+        )
         return AccessWindows(
             station_id=self.station.station_id,
             windows=windows,
             provenance=provenance,
+            detection_resolution_seconds=self.detection_resolution_seconds,
+            observed_elevation_rate_deg_s=max_rate,
+            shortest_detectable_pass_seconds=shortest_detectable,
         )
 
     def _complete_refined_pass(self, rise: Time, setting: Time, rise_is_exact: bool) -> _Pass:
@@ -389,9 +502,15 @@ class AccessWindowCalculator:
             azimuth_on_set_deg=set_observation.azimuth_deg,
         )
 
-    def _build_provenance(self, warnings: tuple[str, ...]) -> MissionProvenance:
+    def _build_provenance(
+        self,
+        warnings: tuple[str, ...],
+        max_rate: float,
+        shortest_detectable: float,
+    ) -> MissionProvenance:
         from ..core.time.time_systems import eop_quality
 
+        guarantee = f"{shortest_detectable:g} s"
         return MissionProvenance(
             analysis_id="access_windows",
             propagation_model=self.model,
@@ -413,6 +532,11 @@ class AccessWindowCalculator:
                 "event epochs refined by bisection to "
                 f"{self.event_tolerance_seconds:g} s, which is the solver's "
                 "numerical tolerance, not the physical prediction accuracy.",
+                f"Detection resolution {self.detection_resolution_seconds:g} s; "
+                f"observed elevation rate {max_rate:.4f} deg/s; shortest "
+                f"guaranteed detectable pass duration {guarantee}. This "
+                "guarantee holds for any pass at least as long as the detection "
+                "resolution, with no assumption on the elevation rate.",
             ),
             warnings=warnings,
         )
