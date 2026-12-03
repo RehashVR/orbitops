@@ -25,6 +25,16 @@ and never silently substitutes one for the other.
 - **Pydantic v2:** Strict schema validation for orbital states, maneuver inputs, and AI tool-call contracts.
 - **JSON / CSV:** Human-readable, version-controllable simulation inputs and outputs.
 
+## 3a. Mission Analysis
+- **Earth model:** WGS-84 ellipsoid via `astropy.coordinates.EarthLocation`
+  (geodetic and geocentric coordinates both available, never conflated).
+- **Solar ephemeris:** `astropy.coordinates.get_sun` — built-in, offline, no
+  network access.
+- **Shadow model:** Conical apparent-disc construction with a selected spherical
+  Earth radius and the IAU nominal solar radius. Oblateness not modeled.
+- **Result models:** `orbitops.mission.models` dataclasses carrying full
+  provenance; each result is convertible to a JSON-compatible dictionary.
+
 ## 4. AI Orchestration
 - Deferred until Phase 3+ per ADR-005. No LLM provider selected yet; a provider-agnostic interface will be designed when AI integration begins.
 

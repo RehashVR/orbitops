@@ -18,7 +18,7 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 
 ## Current Implementation Status
 
-**Phase 2 (Orbit Propagation and Reference Frames) — implemented and tested.**
+**Phase 3 (Mission Analysis Services) — implemented and tested.**
 
 | Capability | Status | Validation |
 |------------|--------|------------|
@@ -28,9 +28,14 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 | Time systems (UTC, TAI, TT, UT1) | Implemented, tested | Leap-second history, split Julian Date, IERS validity policy |
 | Reference frames (TEME, GCRS, ITRS) | Implemented, tested | Round-trip + physical rotation checks |
 | Framed state with frame/epoch provenance | Implemented, tested | Metadata enforcement tests |
+| Ground track (geodetic lat/lon/alt) | Implemented, tested | Known analytical + orbit-geometry references |
+| Topocentric geometry (azimuth, elevation, slant range, range rate) | Implemented, tested | Independent ENU construction |
+| Access windows (AOS/LOS, max elevation, azimuths, duration) | Implemented, tested | Mask-crossing residual + boundary cases |
+| Eclipse prediction (sunlight / penumbra / umbra) | Implemented, tested | Independent conical geometry |
+| Orbital events (node, perigee, apogee) | Implemented, tested | Independent geometric references |
 | J2 perturbation, drag, SRP | Not implemented | Deferred |
-| Ground-station visibility, eclipse, maneuver planning | Not implemented | Deferred |
-| AI copilot | Not implemented | Deferred (no LLM dependencies) |
+| Maneuver planning | Not implemented | Deferred |
+| AI copilot, LLM orchestration, FastAPI | Not implemented | Deferred (no LLM dependencies) |
 
 > **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides. UT1 conversion is rejected rather than extrapolated when an epoch lies outside the installed IERS table's coverage.
 

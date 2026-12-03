@@ -27,10 +27,12 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
                                   v
 +-------------------------------------------------------------------+
 |                     Mission Analysis Services                     |
-|  - Access / Visibility Calculator                                 |
-|  - Maneuver & Delta-V Planner                                     |
-|  - Ground-Track & Eclipse Generator                               |
-|  - Run Provenance & Export (JSON/CSV)                             |
+|  - Ground Track (ITRS -> WGS-84 geodetic conversion)             |
+|  - Ground Station Topocentric Geometry (Az/El/Range/Range-rate)  |
+|  - Access Windows (AOS/LOS, max elevation, azimuths, duration)   |
+|  - Eclipse Prediction (Sunlight / Penumbra / Umbra)              |
+|  - Orbital Events (Node crossings, Perigee, Apogee)              |
+|  - Mission Result Models with run provenance (JSON-compatible)   |
 +---------------------------------+---------------------------------+
                                   |
                                   v
@@ -70,8 +72,9 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
 2. **AI Orchestration:** Extracts target (`ISS` / TLE), ground station (`Madrid`, lat/lon/alt), elevation mask (`10 deg`), and time window.
 3. **Validation:** Mission Analysis Service validates coordinates, epoch, and TLE format.
 4. **Deterministic Execution:** Core Engine propagates the state with an explicitly declared model (two-body universal-variable or SGP4), preserving the input reference frame; frame transforms (TEME/GCRS/ITRS) are applied only through the frames API with explicit epochs.
-5. **Structured Output:** Service returns exact AOS/LOS timestamps, max elevation, and azimuths.
-6. **AI Synthesis:** AI formats the table and notes SGP4/TLE accuracy limitations.
+5. **Ground-Referenced Analysis:** The mission layer converts the propagated state to ITRS geodetic coordinates and projects it onto a station's local ENU basis, computing azimuth, elevation, slant range and range rate.
+6. **Structured Output:** Service returns exact AOS/LOS timestamps, max elevation, azimuths, slant range, duration, and a full provenance record covering model, epochs, frame, time scale, sampling, Earth model, IERS quality, TLE age, event tolerance, assumptions and warnings.
+7. **AI Synthesis:** AI formats the table and notes SGP4/TLE accuracy limitations.
 
 ## 5. Architecture Decision Records
 

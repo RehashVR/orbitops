@@ -367,7 +367,8 @@ def test_sgp4_against_reference_first_satellites(case_index, tle_pairs, referenc
 # examined in two regimes so that both are measured and neither is hidden:
 #
 # - Records propagated within NEAR_EPOCH_SPAN_MINUTES of the TLE epoch. Here the
-#   backend must agree with the published reference to nanometre level.
+#   backend must agree with the published reference to micrometre level
+#   (measured worst case 8.1e-9 km = 8.1 micrometres).
 # - Records propagated far beyond the epoch, where SGP4 theory itself degrades
 #   and implementation-level divergence grows. These are still tested, but with
 #   a bound derived from the observed degradation rather than skipped.
@@ -404,7 +405,7 @@ def _compare_all_records(tle_pairs, reference_records):
 def test_sgp4_against_reference_all_satellites(tle_pairs, reference_records):
     """Compare against every usable reference record, in both span regimes.
 
-    Nothing is subsetted away: records near the epoch are held to nanometre
+    Nothing is subsetted away: records near the epoch are held to micrometre
     accuracy, and records propagated for years are still compared with a bound
     derived from observed SGP4 theory degradation.
     """
@@ -428,7 +429,7 @@ def test_sgp4_against_reference_all_satellites(tle_pairs, reference_records):
         f"expected the full dataset ({len(reference_records)} records)"
     )
     # Within one day of the element-set epoch the backends must agree to
-    # nanometre level.
+    # micrometre level.
     assert near_count > 300, f"near-epoch regime unexpectedly small ({near_count})"
     assert near_worst < NEAR_EPOCH_POSITION_TOL_KM, f"near-epoch position error {near_worst:.3e} km"
     assert near_vel_worst < 1e-8, f"near-epoch velocity error {near_vel_worst:.3e} km/s"

@@ -301,6 +301,105 @@ extrapolated value.
 
 ---
 
+## ADR-012: Mission analysis owns the ITRS/geodetic and topocentric layers
+
+**Status:** Accepted  
+**Phase:** 3
+
+**Decision:** Ground-referenced analysis (ground track, station geometry, access
+windows) lives in a new `orbitops.mission` package that consumes the astrodynamics
+core's propagation and frame APIs. The core does not gain any mission-analysis
+concepts.
+
+**Rationale:**
+- Ground tracks and station geometry introduce concepts the core deliberately
+  omits: a rotating Earth, geodetic coordinates, an ellipsoid, and a horizon mask.
+  Keeping them separate preserves the core's role as a frame-agnostic
+  propagation and transformation engine.
+- Every ground-referenced result carries provenance (propagation model, frame,
+  epochs, sampling, Earth model, IERS quality, TLE age, tolerances,
+  assumptions, warnings) so a calculation can be reproduced without re-deriving
+  it from the code.
+
+**Trade-offs:**
+- A caller wanting a ground track must explicitly transform to ITRS, which is
+  the point: an abstract Phase 1A state cannot be silently treated as GCRS.
+
+**Consequences:**
+- `orbitops.core` gains no dependency on `orbitops.mission`.
+- `orbitops.mission` depends on `orbitops.core` only.
+- A single shared bisection helper (`mission.analysis.bisect_root`) implements
+  the root-finding convention used by the access-window, eclipse and
+  orbital-event solvers.
+
+**Revisit trigger:** None planned.
+
+---
+
+## ADR-013: Conical shadow model with the built-in astropy solar ephemeris
+
+**Status:** Accepted  
+**Phase:** 3
+
+**Decision:** Eclipse prediction uses a conical shadow model built from
+`astropy.coordinates.get_sun`, an explicitly selected spherical Earth radius, and
+the IAU nominal solar radius. The Earth is treated as a sphere; oblateness is not
+modeled. No atmospheric refraction, halo or limb-darkening is applied.
+
+**Rationale:**
+- The conical/apparent-disc model is the standard textbook construction and is
+  fully deterministic and offline.
+- `get_sun` is built into astropy and requires no network access, satisfying the
+  project's offline-reproducibility requirement.
+
+**Trade-offs:**
+- Oblateness is ignored. For realistic missions this shifts eclipse entry by
+  seconds at most but is not modeled.
+- The penumbral shell for LEO is only a few tens of kilometres thick, so the
+  penumbral interval is seconds long and requires sampling finer than the
+  pass to resolve. This is a property of the physics, not a defect, and is
+  documented.
+
+**Consequences:**
+- Eclipse results record the Earth radius, solar radius and ephemeris source in
+  provenance.
+- Both the penumbra and umbra margins are solved for event times, so a thin
+  penumbral interval is not collapsed away by coarse sampling.
+
+**Revisit trigger:** A mission requirement that needs ellipsoidal shadow
+  geometry or atmospheric effects.
+
+---
+
+## ADR-014: Degenerate and singular orbital cases are reported as absent, not manufactured
+
+**Status:** Accepted  
+**Phase:** 3
+
+**Decision:** Orbital-event detection reports the physical truth rather than an
+event for every sampled interval:
+
+- A mathematically circular orbit produces **no** perigee or apogee events.
+- A hyperbolic trajectory produces a perigee but **no** apogee.
+- A node crossing in an orbit whose inclination is zero (as seen from the
+  analysis frame) produces no events.
+
+**Rationale:**
+- Manufacturing an event where the geometry does not define one would put a
+  false number into a downstream mission plan.
+- The same principle already governs the Phase 1A convention of representing
+  undefined classical elements as `None` rather than as arbitrary angles.
+
+**Consequences:**
+- Event detection classifies by direction (ascending vs descending, perigee vs
+  apogee) at the refined epoch, not at the sampled epoch.
+- A tangential touch where the radial velocity is zero without a strict sign
+  change is still detected via a zero-inclusive bracket test.
+
+**Revisit trigger:** None planned.
+
+---
+
 ## Summary of Decisions
 
 | ADR | Decision | Status | Phase |
@@ -316,3 +415,6 @@ extrapolated value.
 | ADR-009 | TEME is native to astropy; no custom frame mathematics | Accepted | 2 |
 | ADR-010 | IERS network access disabled for offline reproducibility | Accepted | 2 |
 | ADR-011 | UT1 outside IERS coverage is rejected, never extrapolated | Accepted | 2 hardening |
+| ADR-012 | Mission analysis owns the ITRS/geodetic and topocentric layers | Accepted | 3 |
+| ADR-013 | Conical shadow model with the built-in astropy solar ephemeris | Accepted | 3 |
+| ADR-014 | Degenerate orbital cases are reported as absent, not manufactured | Accepted | 3 |

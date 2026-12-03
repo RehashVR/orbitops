@@ -8,9 +8,11 @@
 - **FR-3:** Support standard time scales (UTC, TAI, TT, UT1) and epoch conversions with leap-second and Earth-orientation handling.
 
 ### 1.2 Mission Analysis
-- **FR-4:** Compute ground-station access windows (rise, max elevation, set times) given station lat/lon/alt and minimum elevation mask.
+- **FR-4:** Compute ground-station access windows (AOS/LOS, max elevation, slant range, azimuths, duration) given a station lat/lon/alt and minimum elevation mask.
 - **FR-5:** Compute basic maneuver $\Delta v$ budgets (Hohmann transfer, inclination change, combined plane/altitude change).
-- **FR-6:** Generate sub-satellite ground tracks (latitude, longitude, altitude over time).
+- **FR-6:** Generate sub-satellite ground tracks (latitude, longitude, altitude over time) on the WGS-84 ellipsoid.
+- **FR-12:** Predict Earth-shadow conditions (sunlight, penumbra, umbra) with ingress/egress event times and regime durations.
+- **FR-13:** Detect orbital events (ascending/descending node, perigee, apogee where physically defined) with direction-aware classification.
 
 ### 1.3 AI-Assisted Operations Layer
 - **FR-7:** Accept natural-language mission queries and map them to structured, deterministic astrodynamics tool calls.

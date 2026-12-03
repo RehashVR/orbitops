@@ -36,7 +36,7 @@ dates). The IERS-A bulletin carries a per-record quality flag (`UT1Flag_A`):
 Coverage is derived by `iers_coverage()`, which reads the installed table. It
 tracks the installed `astropy-iers-data` release rather than a calendar constant.
 
-### 3.2.2 Policy implemented
+### 3.1.2 Policy implemented
 
 - Data quality is **classified**, not assumed: `eop_quality()` returns
   `"definitive"`, `"predicted"` or `"unavailable"`.
@@ -99,8 +99,13 @@ spans.
 | Near-GEO, 12 h | 4.9e-07 km | 3.6e-11 km/s |
 | Radial degenerate | < 1e-07 km | < 1e-10 km/s |
 
-All within **5e-07 km** (sub-micrometre) and **4e-10 km/s**, comfortably inside
-the reference's own converged accuracy (~1e-07 km).
+All within **5e-7 km** (= 0.5 mm) and **4e-10 km/s**. Note that the reference
+itself is converged only to ~1e-7 km (0.1 mm), so the OrbitOps-vs-reference
+discrepancy (0.5 mm) is **larger** than the reference's own convergence level. The
+honest statement is therefore that the two agree to within 0.5 mm, which is
+consistent with both implementations being correct to roughly the 0.1–0.5 mm
+level — not that OrbitOps is accurate to 0.5 mm in an absolute sense, and not
+that this is a sub-micrometre result.
 
 ### 3.3 SGP4 / TLE
 - **Dataset:** `tests/propagation/data/SGP4-VER.TLE` and
@@ -324,7 +329,7 @@ epoch carried by the input `FramedState`. Position and velocity are transformed
 through `CartesianDifferential`. Missing or degraded IERS data is reported
 explicitly rather than silently ignored.
 
-## 11. Actual Test Results
+## 10. Actual Test Results
 
 | Suite | Tests | Result |
 |-------|-------|--------|
@@ -335,15 +340,18 @@ explicitly rather than silently ignored.
 | `tests/time/test_time_systems.py` | 33 | All pass |
 | `tests/frames/test_transformations.py` | 20 | All pass |
 | `tests/test_state.py` | 10 | All pass |
-| **Total** | **222** | **0 failed, 0 skipped** |
+| `tests/mission/` (Phase 3) | 126 | All pass |
+| **Total** | **348** | **0 failed, 0 skipped** |
 
 - `pytest`, `ruff check`, and `ruff format --check` all clean.
 - Tests require no network access; IERS auto-download is disabled (ADR-010).
 - **666 of 667** published reference records are compared (the 667th is for a
   deliberately malformed element set that is rejected during parsing).
-- Near-epoch SGP4 agreement: **367 records within one day, worst 8.1e-09 km**.
+- Near-epoch SGP4 agreement: **367 records within one day, worst 8.1e-9 km**
+  (= 8.1 micrometres).
 
-### 11.1 Measured numerical errors
+## 11. Measured Numerical Errors
+
 
 | Check | Measured error |
 |-------|----------------|
@@ -355,9 +363,146 @@ explicitly rather than silently ignored.
 | SGP4 vs published reference (velocity, ≤1 day span) | $<10^{-8}$ km/s |
 | SGP4 vs published reference (long span, GOES 3.5 y) | $2.1\times10^{1}$ km (documented theory degradation) |
 
-## 12. Known Limitations
 
-### 12.1 UT1 / Earth-orientation data
+## 12. Mission Analysis (Phase 3)
+
+### 12.1 Coordinate conventions
+
+| Quantity | Convention |
+|----------|------------|
+| Position | kilometres (km) |
+| Velocity | kilometres per second (km/s) |
+| Time | seconds (s) |
+| Angles | radians internally; degrees at the public interface |
+| Geodetic latitude | relative to the **WGS-84 ellipsoid normal** |
+| Geocentric latitude | relative to the Earth's centre; **a different quantity**, provided separately for testing |
+| Longitude | normalised to the half-open interval `[-180, 180)` degrees |
+| Azimuth | degrees **east of true north**: 0=N, 90=E, 180=S, 270=W |
+| Elevation | degrees above the **local geometric horizon** |
+
+Geodetic and geocentric latitude differ by up to about 0.2 degrees (largest near
+45 deg latitude). The ground track returns the geodetic value and exposes the
+geocentric one so tests can demonstrate they are not confused.
+
+**International date line.** Longitude is normalised per-sample, so an
+antimeridian crossing appears between consecutive samples as a sign change from
+about -180 to about +180, not as a jump through zero. Callers needing a
+continuous longitude must unwrap it.
+
+### 12.2 Ground track
+
+Propagation is performed by the existing engine (two-body universal-variable or
+SGP4), the state is transformed to ITRS by the astropy frame graph, and the
+ITRS Cartesian position is converted to geodetic latitude, longitude and height
+by `astropy.coordinates.EarthLocation`. No Earth-fixed transformation is
+implemented locally.
+
+An **abstract** Phase 1A state cannot drive a ground track: it must first be
+labelled with a real frame (TEME or GCRS). This prevents a GCRS/TEME
+interpretation being silently invented.
+
+### 12.3 Topocentric geometry
+
+The station position is obtained from `EarthLocation.from_geodetic`. The line of
+sight from the station to the spacecraft is projected onto an explicit local
+East-North-Up basis and azimuth/elevation are derived from that projection:
+
+    azimuth  = atan2(E, N)      normalised to [0, 360)
+    elevation = atan2(U, hypot(E, N))
+    slant_range = |r_sc - r_st|
+    range_rate = -((r_sc - r_st) . (v_sc - v_st)) / slant_range
+
+Range rate uses the **station's ITRS velocity** from Earth rotation
+(`omega x r`), so a co-rotating (Earth-fixed) spacecraft has zero range rate
+while an inertially fixed one does not.
+
+**Assumption:** no atmospheric-refraction correction is applied. Elevation is the
+geometric horizon elevation.
+
+### 12.4 Access windows
+
+Event times solve the elevation-mask equation `elevation(t) - mask = 0`:
+
+- A coarse sampling grid brackets each crossing.
+- Every crossing epoch is refined by **bisection** to the configured
+  `event_tolerance_seconds` (default 1 ms). No event time is taken from the
+  sample grid.
+- The maximum-elevation instant is located by a deterministic golden-section
+  search on the elevation itself, so no derivative of the elevation function is
+  required.
+- Reported quantities: AOS, LOS, max-elevation epoch/angle, slant range at
+  maximum elevation, azimuth at AOS and LOS, and duration.
+
+**Pedagogical note on event tolerance.** The event tolerance is the *solver's*
+numerical convergence, not the physical accuracy of the prediction. The
+physical accuracy is dominated by the propagation model and, for SGP4, the
+element-set age, and is typically orders of magnitude worse than 1 ms.
+
+**Sampling and short passes.** A pass shorter than twice the sampling interval
+can be missed or mis-timed by the grid alone. The detector emits a warning when
+this occurs rather than silently reporting a possibly spurious pass.
+
+### 12.5 Eclipse prediction
+
+Conical shadow geometry, with the Sun as an apparent disc and the Earth as a
+sphere of radius `EARTH_SPHERE_RADIUS_KM`:
+
+    d_sun         = |Sun - spacecraft|
+    along         = (Earth - spacecraft) . sun_unit        (<= 0 in shadow)
+    depth         = -along
+    perpendicular = |(Earth - spacecraft) x sun_unit|
+    sun_angular_radius = asin(R_sun / d_sun)
+    penumbra_radius    = R_earth * (1 + depth / d_sun)
+                         + depth * sun_angular_radius
+    umbra_radius       = R_earth
+
+Regimes: **umbra** when `perpendicular < umbra_radius`; **penumbra** when
+`perpendicular < penumbra_radius`; otherwise **sunlight**.
+
+Event times solve *both* shadow-margin equations inside every bracket
+containing a transition. This matters because the penumbral shell for LEO is
+only a few tens of kilometres thick: the spacecraft crosses it in a handful of
+seconds, so coarse sampling reports sunlight directly next to umbra and only
+solving both margins recovers the intermediate interval.
+
+**Model limitations (documented, not corrected):**
+- The Earth is modelled as a sphere; oblateness is not included.
+- No atmospheric refraction, halo or limb darkening.
+- The solar ephemeris is astropy's built-in `get_sun`; no external ephemeris is
+  downloaded.
+
+### 12.6 Orbital events
+
+| Event | Scalar function | Direction test |
+|-------|-----------------|----------------|
+| Ascending / descending node | `z(t) = 0` | ascending when `vz > 0`, descending when `vz < 0` |
+| Perigee / apogee | `r . v = 0` | perigee when the radius is growing after the event, apogee when shrinking |
+
+Event epochs are refined by bisection to the configured tolerance. Classification
+is decided at the refined epoch, not at the sampled epoch.
+
+Degenerate cases are reported as absent rather than manufactured:
+- Circular orbits produce no perigee or apogee events.
+- Hyperbolic trajectories produce a perigee but no apogee.
+- A tangential touch where the radial velocity is zero without a strict sign
+  change is still detected via a zero-inclusive bracket test.
+
+### 12.7 Reference conventions used in mission tests
+
+| Reference | Used for |
+|-----------|----------|
+| Analytical circular-orbit radius and speed | Equatorial ground track |
+| WGS-84 geodetic conversion of known station coordinates | Station definition |
+| Explicit ENU construction anchored at the station | Azimuth quadrants, horizon, overhead |
+| 3-4-5 distance construction | Slant range |
+| Analytic line-of-sight closing rate | Range-rate sign and magnitude |
+| Independent conical-shadow vector algebra | Eclipse regime classification |
+| Period and node spacing geometry | Node and radial event timing |
+| $a(1-e)$, $a(1+e)$ | Perigee / apogee radii |
+
+## 15. Known Limitations
+
+### 15.1 UT1 / Earth-orientation data
 - **Coverage is finite and now enforced.** Epochs outside the installed IERS
   table's coverage are rejected rather than extrapolated (§3.1).
 - **IERS table epoch coverage.** The installed `astropy-iers-data` release
@@ -369,7 +514,7 @@ explicitly rather than silently ignored.
   table does not extend that far back. They also fall outside IERS coverage and
   are rejected for UT1.
 
-### 12.2 Two-body propagation
+### 15.2 Two-body propagation
 - **Very hyperbolic orbits exceed the universal-variable formulation.** A
   propagation requiring a universal anomaly whose squared magnitude exceeds the
   double-precision range of the hyperbolic Stumpff functions (~700) raises a
@@ -379,12 +524,13 @@ explicitly rather than silently ignored.
 - **J2, drag, SRP and third-body perturbations are not implemented.** The two-body
   propagator is restricted to a point-mass Earth.
 
-### 12.3 SGP4
+### 15.3 SGP4
 - **TLE predictions are mean-element fits.** Accuracy degrades away from the
   element-set epoch; `SGp4Result` reports `tle_offset_seconds` and `age_days()`
   so the caller can judge fitness. They are not operational ephemerides.
 - **Measured span-dependent divergence from the published reference.** Within one
-  day of the epoch, agreement is 8.1e-09 km. Records propagated further — in
+  day of the epoch, agreement is 8.1e-9 km (8.1 micrometres). Records propagated
+  further — in
   practice the single deep-space element set the verification file runs for
   ~3.5 years — diverge up to **20.6 km**, growing monotonically with span. This
   is SGP4 theory degradation at resonance crossings, not a wrapper defect; it is
@@ -392,7 +538,7 @@ explicitly rather than silently ignored.
 - **Frame transformations with high-precision accuracy depend on astropy's IERS
   handling** and share its limitations.
 
-## 13. Unresolved Validation Decisions
+## 16. Unresolved Technical Decisions
 
 - **UD-5:** Define exact acceptance tolerances for atmospheric drag models once added (deferred per ADR-006).
 - **UD-6:** Select a Vallado *textbook* benchmark and GMAT comparison for COE↔Cartesian and numerical propagation (no such comparison has been performed yet).
