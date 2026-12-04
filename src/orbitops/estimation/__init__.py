@@ -3,14 +3,20 @@
 Public API:
     from orbitops.estimation import (
         Observation, BatchLeastSquaresEstimator,
-        TwoBodyPropagation, NumericalPropagation, compute_covariance,
+        compute_covariance,
     )
 
 Scope: batch weighted least squares for range, range rate, azimuth and
-elevation. Sequential filters, angles-only initial orbit determination and
-measurement-bias estimation are deliberately absent.
+elevation.
 """
 
+from .ekf.__init__ import (
+    EKFDiagnostics,
+    EKFResult,
+    ExtendedKalmanFilter,
+    process_noise,
+    state_transition_matrix,
+)
 from .estimation import (
     BatchLeastSquaresEstimator,
     CovarianceEstimate,
@@ -68,10 +74,15 @@ __all__ = [
     "epoch_key",
     # Estimation
     "BatchLeastSquaresEstimator",
+    "ExtendedKalmanFilter",
     "CovarianceEstimate",
     "EstimationError",
     "ResidualEvaluator",
     "compute_covariance",
+    "EKFDiagnostics",
+    "EKFResult",
+    "process_noise",
+    "state_transition_matrix",
     # Results
     "ObservabilityDiagnostics",
     "OrbitDeterminationResult",
