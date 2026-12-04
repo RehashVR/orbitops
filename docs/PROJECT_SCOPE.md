@@ -13,6 +13,7 @@
 - **FR-6:** Generate sub-satellite ground tracks (latitude, longitude, altitude over time) on the WGS-84 ellipsoid.
 - **FR-12:** Predict Earth-shadow conditions (sunlight, penumbra, umbra) with ingress/egress event times and regime durations.
 - **FR-13:** Detect orbital events (ascending/descending node, perigee, apogee where physically defined) with direction-aware classification.
+- **FR-14:** Estimate an osculating GCRS Cartesian state at a reference epoch from ground-station range, range-rate, azimuth and elevation observations using deterministic batch weighted least squares, with covariance and observability diagnostics.
 
 ### 1.3 AI-Assisted Operations Layer
 - **FR-7:** Accept natural-language mission queries and map them to structured, deterministic astrodynamics tool calls.
@@ -36,7 +37,8 @@
 | Area | In-Scope (MVP) | Out-of-Scope (Post-MVP) |
 | :--- | :--- | :--- |
 | **Force Models** | Two-body, SGP4 (WGS-72); numerical propagation with central gravity, J2, drag, SRP and Sun/Moon third-body (Phase 4) | J3+ and higher-order gravity harmonics (EGM2008), operational density models (NRLMSISE-00) |
-| **Maneuvers** | Impulsive $\Delta v$ (Hohmann, plane change) | Finite-burn/low-thrust optimization, Lambert targeting |
+| **Maneuvers** | Impulsive $\Delta v$ (Hohmann, bi-elliptic, plane change), Lambert targeting, propellant budgeting | Finite-burn/low-thrust optimization |
+| **Orbit Determination** | Batch weighted least squares from ground-station range, range-rate, azimuth and elevation, with covariance and observability diagnostics | EKF/UKF, sequential estimation, angles-only IOD, measurement-bias or station-coordinate estimation, optical RA/Dec, GNSS pseudorange |
 | **Operations** | Single-satellite analysis, single/multi-station access | Constellation scheduling, automated collision avoidance |
 | **Data** | Manual TLE/COE input, local JSON/CSV | Live telemetry ingestion, CCSDS/XTCE parsing, ground-station hardware links |
 | **UI** | CLI + lightweight 2D/3D web dashboard | Real-time mission control room displays |
@@ -46,4 +48,4 @@
 - High-fidelity numerical propagation (Cowell's method with RK45/DOP853, drag, SRP, lunar/solar perturbations).
 - Conjunction screening (CDM parsing, probability of collision $P_c$).
 - Multi-satellite constellation coverage and revisit-time optimization.
-- Orbit determination (batch least-squares / EKF) from simulated tracking data.
+- Sequential estimation (EKF/UKF), smoothing and measurement-bias estimation are post-MVP extensions, deliberately not implemented in Phase 6.

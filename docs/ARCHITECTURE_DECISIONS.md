@@ -615,6 +615,104 @@ ephemeris.
 
 ---
 
+## ADR-021: Batch weighted least squares for orbit determination
+
+**Status:** Accepted  
+**Phase:** 6
+
+**Decision:** Phase 6 estimates the six Cartesian GCRS components
+``[x, y, z, vx, vy, vz]`` at a caller-supplied reference epoch with
+``scipy.optimize.least_squares`` (trust-region reflective) and ordinary
+weighted least squares. Parameters are scaled to 1 km for position and
+1e-3 km/s for velocity, and the Jacobian is a scale-aware central difference
+whose physical step is derived per component. Tolerances, iteration budget and
+scales are configurable and recorded in the result.
+
+**Rationale:**
+- SciPy already provides a robust, well-tested nonlinear least-squares solver;
+  writing a custom Gauss-Newton loop would add code without adding capability.
+- Scaling makes position and velocity numerically comparable and avoids a
+  single finite-difference increment being shared across different units.
+- Keeping the observation and parameter sets fixed preserves an ordinary
+  weighted least-squares interpretation; no process noise or priors are
+  introduced implicitly.
+
+**Consequences:**
+- Convergence depends on the initial state; a poor guess can reach a local
+  minimum or exhaust the evaluation budget, which is reported explicitly.
+- Measurement biases, station coordinates and force-model parameters cannot be
+  estimated.
+- The numerical Jacobian's accuracy depends on the documented step size.
+
+**Revisit trigger:** A requirement for constrained estimation, bias parameters
+or a sequential filter.
+
+---
+
+## ADR-022: Station-fixed topocentric geometry in GCRS
+
+**Status:** Accepted  
+**Phase:** 6
+
+**Decision:** Measurement prediction builds the station's GCRS position,
+inertial velocity and local ENU axes once per station/epoch pair, using the
+existing astropy-backed ``ITRS -> GCRS`` transformation. The closing range rate
+subtracts the station inertial velocity, and azimuth/elevation project the GCRS
+line of sight onto the transformed ENU axes. No transformation equation is
+implemented in the estimation package.
+
+**Rationale:**
+- Reusing the Phase 2 frame layer keeps GCRS, ITRS and UT1 handling in one
+  place and prevents a second, inconsistent transformation implementation.
+- The station geometry is state-independent, so precomputing it removes a
+  frame transformation from every candidate-state evaluation without changing
+  the model.
+- Including the station inertial velocity is required for a correct range rate;
+  using the rotating-frame ITRS velocity alone is wrong by hundreds of m/s in
+  low Earth orbit.
+
+**Consequences:**
+- Stations are fixed in ITRS for the duration of a fit; moving stations are not
+  modelled.
+- Atmospheric refraction, tropospheric delay and clock biases are excluded.
+- Predicted or unavailable IERS data propagate into the geometry and are
+  surfaced as warnings or errors rather than hidden.
+
+**Revisit trigger:** A requirement for moving stations or media/clock
+corrections.
+
+---
+
+## ADR-023: Covariance from the SVD of the weighted Jacobian
+
+**Status:** Accepted  
+**Phase:** 6
+
+**Decision:** The 6x6 covariance is computed from the SVD of the final weighted
+Jacobian, ``C_scaled = V diag(1/s_i^2) V^T``, then mapped to physical units
+with the scale matrix. The normal matrix ``J^T J`` is never inverted. Rank,
+singular values and condition number are reported; rank deficiency, a non-PSD
+result or non-convergence yields no covariance rather than a fabricated one.
+
+**Rationale:**
+- SVD is numerically stable for the ill-conditioned geometries common in
+  short-arc or single-station tracking.
+- Retaining the full matrix preserves position-velocity cross terms.
+- Withholding covariance when the state is not observable prevents false
+  precision.
+
+**Consequences:**
+- The covariance is conditional on the dynamics, independent Gaussian noise,
+  fixed stations and fixed force-model parameters.
+- It is not an accuracy claim against truth and does not include integration
+  error or unmodelled bias.
+- Callers must check ``covariance_available`` and the warnings.
+
+**Revisit trigger:** A requirement for formal error budgeting against an
+external truth or for correlated measurement noise.
+
+---
+
 ## Summary of Decisions
 
 | ADR | Decision | Status | Phase |
@@ -639,3 +737,6 @@ ephemeris.
 | ADR-018 | Atmospheric drag model | Accepted | 4 |
 | ADR-019 | Solar radiation pressure model | Accepted | 4 |
 | ADR-020 | Third-body gravitational attraction (Sun and Moon) | Accepted | 4 |
+| ADR-021 | Batch weighted least squares for orbit determination | Accepted | 6 |
+| ADR-022 | Station-fixed topocentric geometry in GCRS | Accepted | 6 |
+| ADR-023 | Covariance from the SVD of the weighted Jacobian | Accepted | 6 |

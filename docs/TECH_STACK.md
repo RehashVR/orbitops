@@ -56,6 +56,12 @@ and never silently substitutes one for the other.
 - **`orbitops.core.propagation.numerical`:** Deterministic numerical propagator (DOP853) with forward/backward propagation, explicit GCRS frame, configurable tolerances and max step, and explicit integration-failure handling (ADR-016).
 - **`orbitops.core.propagation.perturbation`:** Trajectory-comparison metrics between force-model configurations.
 
+## 5b. Orbit determination (Phase 6)
+- **`orbitops.estimation`:** Deterministic batch weighted least squares over one six-parameter GCRS Cartesian state. Uses `scipy.optimize.least_squares` (trust-region reflective) with a scale-aware central-difference Jacobian; position and velocity are scaled separately (1 km, 1e-3 km/s).
+- **NumPy linear algebra:** SVD of the final weighted Jacobian for covariance, rank, singular values and condition number. The normal matrix is never inverted.
+- **Reused propagation and frames:** `TwoBodyPropagation` wraps the universal-variable propagator; `NumericalPropagation` wraps DOP853 with an explicitly configured force-model set. All GCRS/ITRS transformations and IERS validity checks come from the existing core layers.
+- **No new runtime dependency:** SciPy and NumPy are already runtime dependencies; the estimation layer adds none.
+
 ## 6. Visualization & Interface (MVP & Near-Term)
 - **CLI:** `Typer` for clean command-line workflows. Accepted per ADR-003 (implementation deferred to Phase 2+).
 - **FastAPI:** Deferred until required per ADR-004.

@@ -18,7 +18,7 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 
 ## Current Implementation Status
 
-**Phase 3 (Mission Analysis Services) — implemented and tested.**
+**Phase 6 (Orbit Determination) — implemented and tested.**
 
 | Capability | Status | Validation |
 |------------|--------|------------|
@@ -35,7 +35,8 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 | Orbital events (node, perigee, apogee) | Implemented, tested | Independent geometric references |
 | Numerical propagation (DOP853) | Implemented, tested | Independent analytical references + two-body comparison |
 | Central gravity, J2, drag, SRP, third-body force models | Implemented, tested | Independent analytical references |
-| Maneuver planning | Not implemented | Deferred |
+| Impulsive maneuvers, Hohmann/bi-elliptic/plane change, Lambert, propellant budget | Implemented, tested | Independent transfer geometry + propagator-consistent Lambert polish |
+| Batch orbit determination (range, range-rate, azimuth, elevation) | Implemented, tested | Independent measurement geometry + seeded Monte Carlo + SVD covariance checks |
 | AI copilot, LLM orchestration, FastAPI | Not implemented | Deferred (no LLM dependencies) |
 
 > **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides. UT1 conversion is rejected rather than extrapolated when an epoch lies outside the installed IERS table's coverage.
@@ -46,7 +47,8 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - **Reference Frames:** TEME, GCRS and ITRS transformations with position and velocity.
 - **Time Systems:** UTC, TAI, TT and UT1 handling with leap seconds and high-precision split Julian Dates.
 - **Mission Geometry & Access Analysis:** Ground-station visibility passes (elevation/azimuth masks), eclipse/sunlight intervals, and ground-track generation.
-- **Maneuver & Delta-V Planning:** Hohmann/bi-elliptic transfers, plane changes, and station-keeping budget estimates.
+- **Maneuver & Delta-V Planning:** Hohmann/bi-elliptic transfers, plane changes, Lambert targeting, and propellant budgeting.
+- **Orbit Determination:** Deterministic batch weighted least squares from ground-station range, range-rate, azimuth and elevation, with covariance and observability diagnostics.
 - **AI Mission Copilot:** Natural-language query interface that invokes deterministic tools, cites exact numerical outputs, and explains orbital mechanics trade-offs.
 
 ## Documentation
@@ -57,3 +59,4 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - [Tech Stack](docs/TECH_STACK.md) — Proposed technologies, rationale, and alternatives.
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) — Phased plan with measurable completion criteria.
 - [Engineering Validation](docs/ENGINEERING_VALIDATION.md) — Mathematical validation strategy and reference tools.
+- [Phase 6 Orbit Determination](docs/PHASE6_ORBIT_DETERMINATION.md) — Observation model, estimator, covariance and validation.

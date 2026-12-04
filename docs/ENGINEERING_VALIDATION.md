@@ -679,3 +679,79 @@ and angular momentum differences. It is used to confirm that:
 - **UD-5:** Define exact acceptance tolerances for atmospheric drag models once added (deferred per ADR-006).
 - **UD-6:** Select a Vallado *textbook* benchmark and GMAT comparison for COE↔Cartesian and numerical propagation (no such comparison has been performed yet).
 - **UD-7:** Decide whether to validate the two-body propagator against GMAT or JPL Horizons. Not performed; the DOP853 independent integration is the numerical benchmark.
+
+## 17. Batch Orbit Determination (Phase 6)
+
+### 17.1 Measurement-model validation
+
+Synthetic truth is propagated with the existing two-body propagator, and
+measurements are generated through an independent geometry path that does not
+call the estimation measurement model:
+
+- the station GCRS state comes from transforming its ITRS position with zero
+  ITRS velocity;
+- range and closing rate come directly from the GCRS line of sight and relative
+  inertial velocity;
+- azimuth and elevation come from projecting the ITRS line of sight onto the
+  mission ENU basis.
+
+Against that reference, the production model is checked for: known range,
+closing and receding range-rate sign, the station Earth-rotation velocity
+contribution (hundreds of m/s in LEO), azimuth quadrants 0/90/180/270 degrees,
+overhead/horizontal/below-horizon elevation, multiple stations at one epoch,
+and rejection of coincident station/spacecraft geometry and non-GCRS states.
+
+Azimuth residuals are checked across the 0/2*pi branch cut in both directions;
+all other residuals are predicted minus observed.
+
+### 17.2 Estimation validation
+
+Noise-free recovery is checked for circular, eccentric and inclined orbits with
+one and three stations, using range only, range-rate only, angles only and all
+four types combined, with small and large initial-state errors. Forward-only
+and backward-only arcs relative to the reference epoch are covered.
+
+Seeded Gaussian noise uses `numpy.random.default_rng` with explicit seeds. A
+four-seed Monte Carlo checks each estimate and the sample mean against the
+reported covariance with a deliberately generous Mahalanobis gate, and checks
+that different seeds produce genuinely different estimates while identical
+inputs reproduce identical results.
+
+No observation is removed or modified; a deliberate 50-sigma outlier is
+retained, reported in `large_standardized_residual_ids`, and accompanied by a
+warning.
+
+### 17.3 Covariance and observability validation
+
+- An identity Jacobian yields a diagonal covariance equal to the squared
+  parameter scales.
+- A rank-deficient Jacobian returns no covariance and a `rank_deficient`
+  warning.
+- Symmetry, positive semidefiniteness and position-velocity cross terms are
+  checked directly.
+- A single-epoch, range-only geometry with six stations is confirmed to be rank
+  deficient.
+- Short-arc and single-measurement-type warnings are exercised.
+- The condition number and all singular values are reported and serialised.
+
+### 17.4 Propagation validation
+
+With central gravity as the only force model, the two-body and DOP853 fits of
+the same data agree to better than 1e-2 km and 1e-5 km/s in the tests (measured
+differences are far smaller). A deterministic radial perturbation is added to
+prove that the estimator honours its configured force models: the perturbed fit
+recovers truth with a near-zero weighted residual, while a two-body fit of the
+same data leaves a weighted residual more than three orders of magnitude larger
+and a displaced state. The tests never require identical estimates from
+different physics. J2 is not used in a full batch fit because its
+Earth-orientation transformation costs tens of milliseconds per force
+evaluation; J2 itself is validated by the Phase 4 force-model suite.
+
+### 17.5 Failure handling
+
+The suite rejects propagation failure, non-GCRS initial states, mismatched
+reference epochs, non-positive tolerances or iteration budgets, conflicting
+station definitions, duplicate observation IDs, invalid measurement values and
+sigmas, and observation epochs outside IERS coverage. Non-convergence returns a
+result with `converged=False`, no covariance and explicit warnings rather than
+raising or fabricating success.

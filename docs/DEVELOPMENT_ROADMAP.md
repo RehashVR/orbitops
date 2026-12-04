@@ -73,13 +73,50 @@ This roadmap is structured into incremental phases so an aerospace engineering s
     inverse-square scaling; third-body uses the differential (tidal) form.
   - Full Phase 1–3 regression suite (388 tests) still passing unchanged.
 
-## Phase 5: Mission Analysis Extensions (future)
+## Phase 5: Orbital Maneuver and Trajectory Design — COMPLETE
+- **Deliverables:**
+  - Impulsive maneuver engine with RTN frame transformations.
+  - Hohmann, bi-elliptic, pure plane-change and combined plane-change transfers.
+  - Zero-revolution Lambert boundary-value solver with propagator-consistent
+    Newton polish.
+  - Delta-v and ideal-rocket propellant budgeting; maneuver-sequence execution.
+- **Completion Criteria (met):**
+  - Transfer geometry and delta-v validated against independent analytical
+    references.
+  - Lambert arcs verified against the existing two-body propagator; branch
+    selection is swept-angle checked.
+  - Full Phase 1–4 regression suite still passing unchanged.
+
+## Phase 6: Deterministic Batch Orbit Determination - COMPLETE (98 tests)
+- **Deliverables:**
+  - `orbitops.estimation` observation record with preserved epoch, station,
+    type, value, sigma, units and provenance.
+  - Ground-station range, closing range-rate, azimuth and geometric elevation
+    measurement models built on the existing frames and mission geometry.
+  - Two-body and DOP853 propagation backends with fixed force models.
+  - Scaled batch weighted least squares over the six Cartesian GCRS state
+    components, with configurable tolerances.
+  - SVD covariance, observability diagnostics, structured warnings and a
+    JSON-compatible result object.
+  - 98 Phase 6 tests, including independent measurement references, recovery
+    across orbit regimes and channel combinations, seeded Monte Carlo,
+    covariance/rank checks and propagation-model comparisons.
+- **Completion Criteria (met):**
+  - Noise-free recovery from range, range-rate, angles and combined data.
+  - Seeded-noise estimates consistent with the reported covariance.
+  - Rank-deficient and poorly conditioned geometries reported without a
+    fabricated covariance.
+  - Two-body and DOP853 central-gravity estimates agree; different physics is
+    never required to produce identical estimates.
+  - Full Phase 1–5 regression suite still passing unchanged.
+
+## Phase 7: Mission Analysis Extensions (future)
 - Finite-burn and limited-thrust modeling.
 - J3 and higher-order gravity field perturbations.
 - Station-network scheduling and dynamical opportunity search.
 - Constellation and cluster analysis.
 
-## Phase 6: AI Copilot & API Surface (future)
+## Phase 8: AI Copilot & API Surface (future)
 - Provider-agnostic LLM tool-calling layer over the mission services.
 - FastAPI HTTP surface with typed request/response schemas.
 - Deterministic-to-LLM boundary enforcement tests.

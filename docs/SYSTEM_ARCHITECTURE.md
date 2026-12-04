@@ -58,6 +58,12 @@ OrbitOps enforces a strict separation between **deterministic numerical computat
 - Validates physical bounds (e.g., eccentricity $0 \le e < 1$ for closed orbits, altitude > Earth radius).
 - Attaches metadata (epoch, propagator used, step size, software version) to every result.
 
+### 3.2a Orbit Determination Services (Phase 6)
+- `orbitops.estimation` composes the existing propagators, frame transformations and mission ground-station geometry into a deterministic batch weighted least-squares fit.
+- Estimates one six-parameter osculating GCRS state at a caller-supplied reference epoch from range, range-rate, azimuth and elevation observations.
+- Owns no dynamics or frame mathematics: two-body/DOP853 propagation and all GCRS/ITRS transformations are reused, not reimplemented.
+- Returns covariance from the SVD of the weighted Jacobian, observability diagnostics, residuals and full provenance. It does not provide sequential filtering, smoothing, angles-only IOD, bias estimation or outlier rejection.
+
 ### 3.3 AI Orchestration Layer
 - Receives natural-language prompts from the user.
 - Uses structured tool-calling schemas to invoke Mission Analysis Services.
@@ -89,5 +95,7 @@ All architectural decisions are documented in `docs/ARCHITECTURE_DECISIONS.md`:
 - **ADR-006:** Atmospheric drag tolerances deferred until the relevant development phase.
 - **ADR-009:** TEME is native to astropy; no custom frame mathematics.
 - **ADR-010:** IERS network access disabled for offline reproducibility.
+- **ADR-016–ADR-020:** DOP853 numerical propagation and the Phase 4 force models.
+- **ADR-021–ADR-023:** Scaled batch least squares, station-fixed measurement geometry, and SVD covariance.
 
 Phase 2 propagators cannot exchange incompatible states without explicit frame and model information: `FramedState` carries the frame, epoch, propagation model and provenance, and frame transformations reject states whose frame label does not match the expected source frame.
