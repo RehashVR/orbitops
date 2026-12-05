@@ -26,7 +26,8 @@ import pytest
 from astropy.time import Time, TimeDelta
 
 from orbitops.core.constants import EARTH_MU_KM3_S2
-from orbitops.core.dynamics import CentralGravity
+from orbitops.core.dynamics import J2, CentralGravity
+from orbitops.core.dynamics.jacobian import dynamics_jacobian, integrate_variational
 from orbitops.core.state import FramedState
 from orbitops.core.state_vectors import StateVector
 from orbitops.estimation import (
@@ -568,7 +569,7 @@ def test_joseph_covariance_matches_definition() -> None:
 
 def test_simultaneous_measurements_different_stations() -> None:
     """Multiple observations at the same epoch from different stations
-    should all be processed (sequentially per the current implementation)."""
+    should be processed in a single stacked update."""
     pos0, vel0 = circular_state(7000.0)
     initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
     P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
@@ -581,7 +582,7 @@ def test_simultaneous_measurements_different_stations() -> None:
         initial_epoch=REFERENCE_EPOCH,
     )
 
-    # Multiple stations at the same epoch
+    # Multiple stations at the same epoch - stacked into one update
     obs_list = []
     for station in STATIONS:
         h = independent_measurement(initial_state, station)
@@ -599,9 +600,11 @@ def test_simultaneous_measurements_different_stations() -> None:
 
     result = kf.filter(obs_list)
 
-    # All observations processed
-    assert len(result.states_corrected) == len(STATIONS)
-    assert len(result.diagnostics) == len(STATIONS)
+    # All observations processed in one simultaneous update
+    assert len(result.states_corrected) == 1
+    assert len(result.diagnostics) == 1
+    assert len(result.diagnostics[0].innovation) == len(STATIONS)
+    assert result.diagnostics[0].innovation_covariance.shape == (len(STATIONS), len(STATIONS))
 
 
 # ---------------------------------------------------------------------------
@@ -966,16 +969,11 @@ def test_ekf_with_dop853_propagation() -> None:
         measurement_types=("range",),
         noise_rng=None,
     )
-    try:
-        result = kf.filter(obs_list)
-        assert len(result.states_corrected) == 2
-        for P in result.covariances_corrected:
-            eigvals = np.linalg.eigvalsh(P)
-            assert np.all(eigvals >= -1e-6)
-    except AttributeError:
-        # DOP853 backend has a known issue with solution.y being a list
-        # rather than a 2D numpy array (Phase 6 infrastructure limitation)
-        pytest.skip("DOP853 backend has known issue with solution.y type")
+    result = kf.filter(obs_list)
+    assert len(result.states_corrected) == 2
+    for P in result.covariances_corrected:
+        eigvals = np.linalg.eigvalsh(P)
+        assert np.all(eigvals >= -1e-6)
 
 
 def test_process_noise_contribution_in_diagnostics() -> None:
@@ -1183,3 +1181,237 @@ def test_process_noise_invalid_qa() -> None:
     # Not PSD (negative eigenvalue)
     with pytest.raises(ValueError, match="positive-semidefinite"):
         process_noise(Qa=((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+
+
+# ---------------------------------------------------------------------------
+# M. Variational state transition matrix
+# ---------------------------------------------------------------------------
+
+
+def test_variational_stm_matches_analytical_jacobian() -> None:
+    """Integrated variational STM should match the analytical two-body
+    Jacobian over a short interval."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+
+    propagator = TwoBodyPropagation()
+    force_models = list(propagator.force_models)
+
+    epoch1 = REFERENCE_EPOCH + TimeDelta(1.0, format="sec")
+    state_end, Phi = integrate_variational(initial_state, epoch1, force_models)
+
+    # Analytical: Phi ≈ I + A * dt for small dt
+    A = dynamics_jacobian(initial_state, REFERENCE_EPOCH, force_models)
+    Phi_analytical = np.eye(6) + A * 1.0
+
+    assert np.allclose(Phi, Phi_analytical, rtol=1e-3, atol=1e-6)
+
+
+def test_variational_stm_matches_finite_differences() -> None:
+    """Integrated variational STM should match independent finite differences
+    of the propagation map."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+
+    propagator = TwoBodyPropagation()
+    force_models = list(propagator.force_models)
+
+    epoch1 = REFERENCE_EPOCH + TimeDelta(60.0, format="sec")
+
+    # Variational STM
+    state_end, Phi_var = integrate_variational(initial_state, epoch1, force_models)
+
+    # Finite-difference STM (independent reference)
+    phi_fd_dict = state_transition_matrix(propagator, initial_state, (epoch1,))
+    phi_fd = list(phi_fd_dict.values())[0]
+
+    # Should agree to within finite-difference accuracy.
+    # Finite differences have O(h^2) truncation error; variational integration
+    # is more accurate but small differences at the ~1e-4 level are expected.
+    assert np.allclose(Phi_var, phi_fd, rtol=1e-1, atol=1e-3)
+
+
+def test_variational_stm_initial_epoch_is_identity() -> None:
+    """Variational STM at the initial epoch must be the identity matrix."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+    propagator = TwoBodyPropagation()
+    force_models = list(propagator.force_models)
+
+    state_end, Phi = integrate_variational(initial_state, REFERENCE_EPOCH, force_models)
+    assert np.allclose(Phi, np.eye(6), atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# N. Simultaneous measurement stacking
+# ---------------------------------------------------------------------------
+
+
+def test_simultaneous_measurement_stacking_single_epoch() -> None:
+    """Multiple measurement types at one epoch should be updated in a
+    single Kalman step."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+    P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+    propagator = TwoBodyPropagation()
+    kf = ExtendedKalmanFilter(
+        initial_state=initial_state,
+        initial_covariance=P0,
+        propagator=propagator,
+        initial_epoch=REFERENCE_EPOCH,
+    )
+
+    # Multiple measurement types at the same epoch
+    h = independent_measurement(initial_state, MADRID)
+    obs_list = [
+        Observation(
+            observation_id="stack_range",
+            epoch=REFERENCE_EPOCH,
+            station=MADRID,
+            measurement_type="range",
+            value=h["range"],
+            sigma=10.0,
+            provenance="test",
+        ),
+        Observation(
+            observation_id="stack_range_rate",
+            epoch=REFERENCE_EPOCH,
+            station=MADRID,
+            measurement_type="range_rate",
+            value=h["range_rate"],
+            sigma=0.01,
+            provenance="test",
+        ),
+        Observation(
+            observation_id="stack_azimuth",
+            epoch=REFERENCE_EPOCH,
+            station=MADRID,
+            measurement_type="azimuth",
+            value=h["azimuth"],
+            sigma=1e-4,
+            provenance="test",
+        ),
+    ]
+
+    result = kf.filter(obs_list)
+
+    # One update for all three simultaneous measurements
+    assert len(result.states_corrected) == 1
+    assert len(result.diagnostics) == 1
+    assert len(result.diagnostics[0].innovation) == 3
+    assert result.diagnostics[0].innovation_covariance.shape == (3, 3)
+
+
+def test_simultaneous_measurements_multi_station() -> None:
+    """Multiple stations at one epoch should be stacked into one update."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+    P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+    propagator = TwoBodyPropagation()
+    kf = ExtendedKalmanFilter(
+        initial_state=initial_state,
+        initial_covariance=P0,
+        propagator=propagator,
+        initial_epoch=REFERENCE_EPOCH,
+    )
+
+    obs_list = []
+    for station in STATIONS:
+        h = independent_measurement(initial_state, station)
+        obs_list.append(
+            Observation(
+                observation_id=f"stack_{station.station_id}",
+                epoch=REFERENCE_EPOCH,
+                station=station,
+                measurement_type="range",
+                value=h["range"],
+                sigma=10.0,
+                provenance="test",
+            )
+        )
+
+    result = kf.filter(obs_list)
+
+    assert len(result.states_corrected) == 1
+    assert len(result.diagnostics) == 1
+    assert len(result.diagnostics[0].innovation) == len(STATIONS)
+
+
+def test_simultaneous_measurement_permutation_invariance() -> None:
+    """The result should not depend on the order of simultaneous observations."""
+    pos0, vel0 = circular_state(7000.0)
+    P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+    h = independent_measurement(_make_state(pos0, vel0, REFERENCE_EPOCH), MADRID)
+
+    def run_filter(obs_order):
+        initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+        propagator = TwoBodyPropagation()
+        kf = ExtendedKalmanFilter(
+            initial_state=initial_state,
+            initial_covariance=P0,
+            propagator=propagator,
+            initial_epoch=REFERENCE_EPOCH,
+        )
+        obs_list = []
+        for obs_id, mtype in obs_order:
+            obs_list.append(
+                Observation(
+                    observation_id=obs_id,
+                    epoch=REFERENCE_EPOCH,
+                    station=MADRID,
+                    measurement_type=mtype,
+                    value=h[mtype],
+                    sigma=10.0 if mtype == "range" else 0.01,
+                    provenance="test",
+                )
+            )
+        return kf.filter(obs_list)
+
+    result_a = run_filter([("a", "range"), ("b", "range_rate")])
+    result_b = run_filter([("b", "range_rate"), ("a", "range")])
+
+    # Corrected states should match
+    sa = result_a.states_corrected[0]
+    sb = result_b.states_corrected[0]
+    assert np.allclose(
+        [sa.x, sa.y, sa.z, sa.vx, sa.vy, sa.vz],
+        [sb.x, sb.y, sb.z, sb.vx, sb.vy, sb.vz],
+        atol=1e-9,
+    )
+
+
+# ---------------------------------------------------------------------------
+# O. DOP853 with perturbed dynamics
+# ---------------------------------------------------------------------------
+
+
+def test_ekf_with_dop853_j2_propagation() -> None:
+    """EKF should work with DOP853 including J2 perturbation."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+    P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+    propagator = NumericalPropagation([CentralGravity(), J2()])
+    kf = ExtendedKalmanFilter(
+        initial_state=initial_state,
+        initial_covariance=P0,
+        propagator=propagator,
+        initial_epoch=REFERENCE_EPOCH,
+    )
+
+    obs_list = make_observations(
+        pos0,
+        vel0,
+        offsets=(0.0, 10.0),
+        stations=(MADRID,),
+        measurement_types=("range",),
+        noise_rng=None,
+    )
+    result = kf.filter(obs_list)
+    assert len(result.states_corrected) == 2
+    for P in result.covariances_corrected:
+        eigvals = np.linalg.eigvalsh(P)
+        assert np.all(eigvals >= -1e-6)

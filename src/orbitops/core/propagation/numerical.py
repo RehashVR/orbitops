@@ -229,7 +229,12 @@ class NumericalPropagator:
         velocities: list[tuple[float, float, float]] = []
 
         if solution.t is not None:
-            for t_s, y_col in zip(solution.t, solution.y.T, strict=False):
+            y = np.atleast_2d(solution.y)
+            # solve_ivp returns y with shape (n_states, n_times) when t_eval is given,
+            # but can return shape (n_states,) for a single final point otherwise.
+            if y.shape[0] != 6:
+                y = y.T
+            for t_s, y_col in zip(solution.t, y.T, strict=False):
                 epochs.append(start + TimeDelta(float(t_s), format="sec"))
                 positions.append((float(y_col[0]), float(y_col[1]), float(y_col[2])))
                 velocities.append((float(y_col[3]), float(y_col[4]), float(y_col[5])))

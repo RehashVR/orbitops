@@ -33,23 +33,38 @@ Units: Qd entries are [km², km²/s, km²/s²]. Zero-noise option defaults to
 
 At each observation epoch, the filter:
 
-1. **Propagates** state and covariance from the previous epoch using the finite-difference state-transition matrix Φ
+1. **Propagates** state and covariance from the previous epoch using integrated variational equations:
+
+   `ẋ = f(x, t)`
+   `Ṗ = A(t)P + PA(t)ᵀ + G Qa Gᵀ`, `Φ(t₀) = I₆`
+
+   where `A(t) = ∂f/∂x` is the dynamics Jacobian computed analytically for two-body dynamics
+   and via state-scaled finite differences for perturbed force models (J2, drag, SRP, third-body).
+
 2. **Predicts** measurements using the existing topocentric measurement model (`topocentric_frame`, `predict_from_frame`)
 3. **Linearises** the measurement model (Jacobian `H = ∂h/∂x`) via scale-aware central finite differences
 4. **Computes the innovation**: `y = z - h(x_minus)`
 5. **Computes the innovation covariance**: `S = H P_minus Hᵀ + R`
-6. **Computes the Kalman gain**: `K = P_minus Hᵀ S⁻¹` (stable solve, no explicit inversion)
+6. **Computes the Kalman gain**: `K = P_minus Hᵀ S⁻¹` (stable solve via `np.linalg.solve`, no explicit inversion)
 7. **Corrects the state** using the Joseph form: `P⁺ = (I - KH)P⁻(I - KH)ᵀ + KRKᵀ`
 8. **Produces diagnostics**: NIS, NEES (when truth available), chi-square consistency bounds
 
+**Simultaneous measurements**: Observations at the same epoch are stacked into a single update:
+- Innovation vectors are concatenated: `y = [y₁; y₂; ...]`
+- Jacobians are stacked vertically: `H = [H₁; H₂; ...]`
+- Measurement covariance is block-diagonal: `R = diag(R₁, R₂, ...)`
+- One Kalman update is performed with `K = P Hᵀ (H P Hᵀ + R)⁻¹`
+
 ## Key Implementation Details
 
-- **State-transition matrix Φ**: Built by finite differences of the propagation map (independent validation reference for analytical variational implementation)
+- **State-transition matrix Φ**: Integrated via variational equations `Ṗ = A(t)P` alongside the nominal state using DOP853. The propagation map finite differences remain available as an independent validation reference (`state_transition_matrix()` function).
 - **Joseph-form covariance update**: Used for numerical stability: `P⁺ = (I-KH)P⁻(I-KH)ᵀ + KRKᵀ`
+- **Covariance symmetrization**: `P ← 0.5(P + Pᵀ)` followed by PSD projection (eigenvalue clipping at zero) to remove integration asymmetry and roundoff
 - **Innovation diagnostics**: NIS = `yᵀ S⁻¹ y`; consistency bounds from chi-square distribution
 - **NEES**: `eᵀ P⁻¹ e` when truth is available; `None` when covariance is singular or non-PSD
 - **Observation ordering**: Sorted chronologically; unsorted input documented in result provenance
-- **Process noise**: Explicitly configured; auto-tuning not supported
+- **Process noise**: Explicitly configured via `process_noise` dataclass; auto-tuning not supported
+- **DOP853 backend**: `NumericalPropagation` supports DOP853 with `CentralGravity`, `J2`, and other force models. A wrapper fix ensures `scipy.integrate.solve_ivp` output is correctly handled when `t_eval` returns a single point.
 
 ## API
 

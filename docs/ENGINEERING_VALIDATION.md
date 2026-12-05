@@ -755,3 +755,69 @@ station definitions, duplicate observation IDs, invalid measurement values and
 sigmas, and observation epochs outside IERS coverage. Non-convergence returns a
 result with `converged=False`, no covariance and explicit warnings rather than
 raising or fabricating success.
+
+## 18. Sequential Orbit Determination with EKF (Phase 7)
+
+### 18.1 Variational state-transition matrix
+
+The EKF propagates covariance using integrated variational equations rather
+than finite differences of the propagation map:
+
+    ẋ = f(x, t)
+    Ṗ = A(t)P + PA(t)ᵀ + G Qa Gᵀ,   Φ(t₀) = I₆
+
+where `A(t) = ∂f/∂x` is the dynamics Jacobian. For two-body (central gravity)
+dynamics, `A` is computed analytically:
+
+    d(accel)/dr = -mu * (I/|r|³ - 3·r·rᵀ/|r|⁵)
+
+For perturbed force models (J2, drag, SRP, third-body), state-scaled central
+finite differences are used since analytical derivatives are not available.
+
+Validation: The integrated STM is compared against independent finite-difference
+perturbations of the propagation map.
+
+### 18.2 Process-noise covariance
+
+Continuous white-acceleration noise with spectral density `Qa` [km²/s³]:
+
+    Q̇ = A Q + Q Aᵀ + G Qa Gᵀ,   Q(t₀) = 0
+
+The discrete covariance `Qd` integrated over step `dt` (for A = 0, constant
+velocity):
+
+    Qd = [[dt³/3 ⋅ Qa,   dt²/2 ⋅ Qa],
+          [dt²/2 ⋅ Qa,   dt     ⋅ Qa]]
+
+Position-velocity cross-covariance `dt²/2 ⋅ Qa` is included. Positive
+semidefinite by construction; zero when `Qa = 0`.
+
+### 18.3 Simultaneous measurement stacking
+
+Observations at the same epoch are stacked into a single Kalman update:
+- Innovation vectors concatenated: `y = [y₁; y₂; ...]`
+- Jacobians stacked vertically: `H = [H₁; H₂; ...]`
+- Block-diagonal measurement covariance: `R = diag(R₁, R₂, ...)`
+- Single update: `K = P Hᵀ (H P Hᵀ + R)⁻¹`
+
+### 18.4 DOP853 propagation backend
+
+The `NumericalPropagation` backend supports DOP853 integration with
+`CentralGravity`, `J2`, and other force models. A wrapper fix in
+`NumericalPropagator.propagate()` correctly handles `scipy.integrate.solve_ivp`
+output when `solution.y` is returned as a 1D array (single output point)
+rather than a 2D array (multiple output points).
+
+### 18.5 Covariance stability
+
+- Joseph-form covariance update: `P⁺ = (I-KH)P⁻(I-KH)ᵀ + KRKᵀ`
+- Symmetrization: `P ← 0.5(P + Pᵀ)`
+- PSD projection: eigenvalue clipping at zero via `eigh` decomposition
+- All covariances verified PSD and symmetric in tests
+
+### 18.6 Monte Carlo validation
+
+Deterministic Monte Carlo campaigns use `numpy.random.default_rng` with explicit
+seeds (42 for NIS consistency, 123 for state convergence). NIS values are
+checked against chi-square consistency bounds (95% confidence, 1 degree of
+freedom for scalar measurements). NEES is computed when truth is available.

@@ -22,6 +22,8 @@ from dataclasses import dataclass
 import numpy as np
 from astropy.time import Time
 
+from ...core.dynamics import CentralGravity
+from ...core.dynamics.jacobian import integrate_variational
 from ...core.state import FramedState
 from ...core.state_vectors import StateVector
 from ..measurement import (
@@ -529,7 +531,13 @@ class ExtendedKalmanFilter:
     ) -> tuple[FramedState, np.ndarray, np.ndarray]:
         """Propagate state and covariance from epoch_from to epoch_to.
 
-        Uses finite-difference state-transition matrix Φ.
+        Uses integrated variational equations for the state-transition
+        matrix Φ:
+
+            dx/dt = f(x, t)
+            dΦ/dt = A(t) Φ,  Φ(t₀) = I₆
+
+        where A(t) = df/dx is the dynamics Jacobian.
 
         Returns
         -------
@@ -540,52 +548,27 @@ class ExtendedKalmanFilter:
         Qd : np.ndarray
             Discrete process-noise covariance added over the step.
         """
-        # Propagate nominal state
-        states = self._propagator.propagate(state, (epoch_to,))
-        if len(states) != 1:
-            raise PropagationError(f"Propagation to {epoch_to.isot} returned {len(states)} states.")
-        state_to = states[0]
+        # Get force models from the propagator
+        force_models = list(getattr(self._propagator, "force_models", [CentralGravity()]))
 
-        # Compute state-transition matrix Φ by finite differences:
-        x0 = float(state.x)
-        y0 = float(state.y)
-        z0 = float(state.z)
-        vx0 = float(state.vx)
-        vy0 = float(state.vy)
-        vz0 = float(state.vz)
-        params0 = np.array([x0, y0, z0, vx0, vy0, vz0], dtype=float)
+        # Integrate the augmented system [x; vec(Φ)] for consistent
+        # state and covariance propagation
+        state_end_arr, Phi_end = integrate_variational(state, epoch_to, force_models)
 
-        phi = np.eye(6, dtype=float)
-        perturb = 1.0e-6
-
-        for j in range(6):
-            params_pert = params0.copy()
-            params_pert[j] += perturb
-            state_pert = FramedState(
-                state=StateVector(*params_pert),
-                frame="GCRS",
-                epoch=epoch_from,
-                model=state.model,
-                provenance="fd_phi",
-            )
-            try:
-                states_pert = self._propagator.propagate(state_pert, (epoch_to,))
-                if len(states_pert) == 1:
-                    phi[:, j] = (
-                        np.array(
-                            (
-                                states_pert[0].x - state_to.x,
-                                states_pert[0].y - state_to.y,
-                                states_pert[0].z - state_to.z,
-                                states_pert[0].vx - state_to.vx,
-                                states_pert[0].vy - state_to.vy,
-                                states_pert[0].vz - state_to.vz,
-                            )
-                        )
-                        / perturb
-                    )
-            except PropagationError:
-                pass
+        state_to = FramedState(
+            state=StateVector(
+                float(state_end_arr[0]),
+                float(state_end_arr[1]),
+                float(state_end_arr[2]),
+                float(state_end_arr[3]),
+                float(state_end_arr[4]),
+                float(state_end_arr[5]),
+            ),
+            frame="GCRS",
+            epoch=epoch_to,
+            model=state.model,
+            provenance=f"{state.provenance}; variational_integration",
+        )
 
         # Propagate covariance: P_minus = Φ P_plus Φᵀ + Qd
         P_plus = covariance
@@ -595,10 +578,9 @@ class ExtendedKalmanFilter:
             dt = (epoch_to - epoch_from).sec
             Qd = self._process_noise.discrete_covariance(dt)
 
-        P_minus = phi @ P_plus @ phi.T + Qd
+        P_minus = Phi_end @ P_plus @ Phi_end.T + Qd
 
-        # Symmetrise and project onto PSD cone to remove
-        # finite-difference asymmetry and roundoff
+        # Symmetrise to remove integration asymmetry
         P_minus = 0.5 * (P_minus + P_minus.T)
         evals, evecs = np.linalg.eigh(P_minus)
         evals = np.clip(evals, 0.0, None)
@@ -666,6 +648,14 @@ class ExtendedKalmanFilter:
         # Sort observations chronologically
         obs_sorted = sorted(observations, key=lambda o: o.epoch)
 
+        # Group observations by exact epoch for simultaneous updates
+        obs_groups: list[tuple[Time, list[Observation]]] = []
+        for obs in obs_sorted:
+            if obs_groups and obs_groups[-1][0] == obs.epoch:
+                obs_groups[-1][1].append(obs)
+            else:
+                obs_groups.append((obs.epoch, [obs]))
+
         # Initialize
         states_predicted: list = []
         states_corrected: list = []
@@ -677,63 +667,67 @@ class ExtendedKalmanFilter:
         x_curr = self._initial_state
         P_curr = self._initial_covariance.copy()
 
-        for obs in obs_sorted:
-            epoch = obs.epoch
-
-            # ---- Predict propagation ----
+        for epoch, epoch_obs in obs_groups:
+            # ---- Predict propagation (once per epoch) ----
             state_pred, P_pred, Qd = self._propagate_state_and_covariance(
                 x_curr, P_curr, self._initial_epoch, epoch
             )
 
-            # ---- Predict measurements ----
-            pred_measurements = self._predict_measurements(state_pred, obs.station, epoch)
+            # ---- Stack all measurements at this epoch ----
+            n_meas = len(epoch_obs)
+            y_stack = np.zeros((n_meas, 1), dtype=float)
+            H_stack = np.zeros((n_meas, 6), dtype=float)
+            R_stack = np.zeros((n_meas, n_meas), dtype=float)
 
-            # ---- Jacobian ----
-            H = self._jacobian_central_difference(state_pred, obs.station, obs)
+            for k, obs in enumerate(epoch_obs):
+                # Predict measurement
+                pred_measurements = self._predict_measurements(state_pred, obs.station, epoch)
+                h_x = pred_measurements[obs.measurement_type]
 
-            # ---- Measurement noise R ----
-            r = self._get_measurement_sigma(obs)
-            R = np.array([[r**2]], dtype=float)
+                # Innovation component
+                z = float(obs.value)
+                y_stack[k, 0] = z - h_x
 
-            # ---- Innovation ----
-            z = float(obs.value)
-            h_x = pred_measurements[obs.measurement_type]
-            y = np.array([z - h_x], dtype=float)
+                # Jacobian row
+                H_stack[k, :] = self._jacobian_central_difference(state_pred, obs.station, obs)
+
+                # Measurement noise
+                r = self._get_measurement_sigma(obs)
+                R_stack[k, k] = r**2
 
             # ---- Innovation covariance S = H P_minus Hᵀ + R ----
-            Ht = H.T
-            S = H @ P_pred @ Ht + R
+            S = H_stack @ P_pred @ H_stack.T + R_stack
 
             # ---- Kalman gain K = P_minus Hᵀ S⁻¹ (stable solve) ----
-            PHt = P_pred @ Ht
+            PHt = P_pred @ H_stack.T
             try:
                 # Solve Sᵀ Xᵀ = (P Hᵀ)ᵀ → X = (S⁻¹ P Hᵀ)ᵀ = Kᵀ, so K = Xᵀ
                 K = np.linalg.solve(S.T, PHt.T).T
             except np.linalg.LinAlgError:
                 # Singular innovation covariance: no update possible
-                K = np.zeros((6, 1), dtype=float)
+                K = np.zeros((6, n_meas), dtype=float)
 
             # ---- State correction x_plus = x_minus + K y ----
-            dx = K[:, 0] * y[0]
+            dx = np.asarray(K @ y_stack).ravel()
             state_corr = FramedState(
                 state=StateVector(
-                    state_pred.state.x + dx[0],
-                    state_pred.state.y + dx[1],
-                    state_pred.state.z + dx[2],
-                    state_pred.state.vx + dx[3],
-                    state_pred.state.vy + dx[4],
-                    state_pred.state.vz + dx[5],
+                    state_pred.state.x + float(dx[0]),
+                    state_pred.state.y + float(dx[1]),
+                    state_pred.state.z + float(dx[2]),
+                    state_pred.state.vx + float(dx[3]),
+                    state_pred.state.vy + float(dx[4]),
+                    state_pred.state.vz + float(dx[5]),
                 ),
                 frame="GCRS",
                 epoch=epoch,
                 model=state_pred.model,
-                provenance=f"ekf_correction_{obs.observation_id}",
+                provenance="ekf_correction_simultaneous",
             )
 
             # ---- Covariance correction (Joseph form) ----
             I_6 = np.eye(6, dtype=float)
-            KH = K @ H
-            P_corr = (I_6 - KH) @ P_pred @ (I_6 - KH).T + K @ R @ K.T
+            KH = K @ H_stack
+            P_corr = (I_6 - KH) @ P_pred @ (I_6 - KH).T + K @ R_stack @ K.T
 
             # Symmetrise and project onto PSD cone
             P_corr = 0.5 * (P_corr + P_corr.T)
@@ -741,22 +735,24 @@ class ExtendedKalmanFilter:
             evals = np.clip(evals, 0.0, None)
             P_corr = (evecs * evals) @ evecs.T
 
-            # ---- Innovation diagnostics ----
-            nis = compute_nis(type("obj", (), {"innovation_covariance": S, "innovation": y})())
+            # ---- Innovation diagnostics (aggregate NIS) ----
+            nis = compute_nis(
+                type("obj", (), {"innovation_covariance": S, "innovation": y_stack.flatten()})()
+            )
 
             states_predicted.append(state_pred)
             states_corrected.append(state_corr)
             covariances_predicted.append(P_pred.copy())
             covariances_corrected.append(P_corr.copy())
 
-            # Build EKFDiagnostics
+            # Build EKFDiagnostics (representative for the epoch)
             from .filter_diagnostics import EKFDiagnostics
 
             diag = EKFDiagnostics(
                 epoch=epoch,
-                innovation=y,
+                innovation=y_stack.flatten(),
                 innovation_covariance=S,
-                kalman_gain=K[:, 0],
+                kalman_gain=K[:, 0] if n_meas > 0 else np.zeros(6),
                 normalized_innovation_squared=nis,
                 normalized_innovation_covariance_condition=(
                     float(np.linalg.cond(S)) if np.isfinite(np.linalg.cond(S)) else None
@@ -766,7 +762,7 @@ class ExtendedKalmanFilter:
                 covariance_prediction=P_pred.copy(),
                 covariance_correction=P_corr.copy(),
                 process_noise_contribution=Qd.copy(),
-                large_standardized_residual_ids=(),
+                large_standardized_residual_ids=tuple(obs.observation_id for obs in epoch_obs),
                 filter_converged=True,
             )
             diagnostics_list.append(diag)
@@ -779,7 +775,7 @@ class ExtendedKalmanFilter:
         return EKFResult(
             initial_state=self._initial_state,
             initial_covariance=self._initial_covariance,
-            epochs=tuple(o.epoch for o in obs_sorted),
+            epochs=tuple(epoch for epoch, _ in obs_groups),
             states_corrected=tuple(states_corrected),
             states_predicted=tuple(states_predicted),
             covariances_corrected=tuple(covariances_corrected),

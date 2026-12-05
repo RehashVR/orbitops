@@ -21,7 +21,7 @@ from typing import Protocol
 
 from astropy.time import Time
 
-from ..core.dynamics import ForceModel
+from ..core.dynamics import CentralGravity, ForceModel
 from ..core.propagation import NumericalPropagator, TwoBodyPropagator
 from ..core.state import FramedState
 from ..core.state_vectors import StateVector
@@ -100,6 +100,12 @@ class TwoBodyPropagation:
         self._propagator = (
             TwoBodyPropagator() if mu_km3_s2 is None else TwoBodyPropagator(mu_km3_s2)
         )
+        self._force_models = (CentralGravity(),)
+
+    @property
+    def force_models(self) -> tuple:
+        """Force models used by this propagator."""
+        return self._force_models
 
     def metadata(self) -> dict[str, object]:
         return {
@@ -158,6 +164,11 @@ class NumericalPropagation:
         except (TypeError, ValueError) as exc:
             raise PropagationError(f"invalid numerical propagation configuration: {exc}") from exc
         self._force_models = tuple(force_models)
+
+    @property
+    def force_models(self) -> tuple:
+        """Force models used by this propagator."""
+        return self._force_models
 
     def metadata(self) -> dict[str, object]:
         return {
