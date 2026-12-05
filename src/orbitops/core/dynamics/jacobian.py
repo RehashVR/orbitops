@@ -231,13 +231,15 @@ def integrate_variational(
     rtol: float = 1e-10,
     atol: float = 1e-12,
     max_step_s: float | None = 60.0,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Integrate the nominal state and STM from initial_state to end_epoch.
+    process_noise: Any = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Integrate the nominal state, STM, and process-noise covariance.
 
     Solves the augmented system:
 
-        dx/dt = f(x, t)
-        dΦ/dt = A(t) Φ,  Φ(t₀) = I₆
+        dx/dt   = f(x, t)
+        dΦ/dt   = A(t) Φ,     Φ(t₀) = I₆
+        dQ/dt   = A Q + Q Aᵀ + G Qa Gᵀ,  Q(t₀) = 0
 
     using scipy.integrate.solve_ivp with DOP853.
 
@@ -257,16 +259,18 @@ def integrate_variational(
         Absolute tolerance for the integrator.
     max_step_s : float | None
         Maximum step size [s].
+    process_noise : process_noise | None
+        Process-noise configuration. If None, Qd = 0.
 
     Returns
     -------
-    tuple[np.ndarray, np.ndarray]
-        (state_at_end, Phi_at_end) where state_at_end has shape (6,) and
-        Phi_at_end has shape (6, 6).
+    tuple[np.ndarray, np.ndarray, np.ndarray]
+        (state_at_end, Phi_at_end, Qd_at_end) where state_at_end has shape
+        (6,), Phi_at_end has shape (6, 6), and Qd_at_end has shape (6, 6).
     """
     from scipy.integrate import solve_ivp
 
-    y0 = np.zeros(42, dtype=float)
+    y0 = np.zeros(78, dtype=float)
     y0[0:6] = [
         initial_state.x,
         initial_state.y,
@@ -276,11 +280,50 @@ def integrate_variational(
         initial_state.vz,
     ]
     y0[6:42] = np.eye(6).reshape(-1)  # Φ(t₀) = I₆
+    y0[42:78] = np.zeros(36)  # Q(t₀) = 0
 
     span_s = (end_epoch - initial_state.epoch).sec
 
+    # Build G Qa Gᵀ once
+    if process_noise is not None:
+        Qa_arr = np.asarray(process_noise.Qa, dtype=float)
+        G_Qa_Gt = np.zeros((6, 6), dtype=float)
+        G_Qa_Gt[3:, 3:] = Qa_arr  # G = [0; I], so G Qa Gᵀ = [[0, 0], [0, Qa]]
+    else:
+        G_Qa_Gt = np.zeros((6, 6), dtype=float)
+
+    def augmented_rhs_with_q(
+        t_s: float, y: np.ndarray, epoch_start: Any, force_models: list[ForceModel], mu: float
+    ) -> list[float]:
+        from astropy.time import TimeDelta
+
+        x = y[0:6]
+        Phi = y[6:42].reshape(6, 6)
+        Q = y[42:78].reshape(6, 6)
+
+        state = FramedState(
+            state=_state_vector_from_array(x),
+            frame="GCRS",
+            epoch=epoch_start + TimeDelta(float(t_s), format="sec"),
+            model="variational",
+            provenance="variational_integration",
+        )
+
+        evaluations = [
+            m.force_evaluation(state.epoch, tuple(state.position), tuple(state.velocity))
+            for m in force_models
+        ]
+        total_accel, _ = compose_accelerations(evaluations)
+        xdot = np.concatenate([state.velocity, total_accel])
+
+        A = dynamics_jacobian(state, state.epoch, force_models, mu)
+        Phidot = (A @ Phi).reshape(-1)
+        Qdot = (A @ Q + Q @ A.T + G_Qa_Gt).reshape(-1)
+
+        return list(np.concatenate([xdot, Phidot, Qdot]))
+
     solution = solve_ivp(
-        augmented_rhs,
+        augmented_rhs_with_q,
         (0.0, span_s),
         y0,
         method="DOP853",
@@ -296,4 +339,5 @@ def integrate_variational(
     y_final = solution.y[:, -1]
     state_end = y_final[0:6]
     Phi_end = y_final[6:42].reshape(6, 6)
-    return state_end, Phi_end
+    Qd_end = y_final[42:78].reshape(6, 6)
+    return state_end, Phi_end, Qd_end

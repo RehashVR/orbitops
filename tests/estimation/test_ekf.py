@@ -1198,7 +1198,7 @@ def test_variational_stm_matches_analytical_jacobian() -> None:
     force_models = list(propagator.force_models)
 
     epoch1 = REFERENCE_EPOCH + TimeDelta(1.0, format="sec")
-    state_end, Phi = integrate_variational(initial_state, epoch1, force_models)
+    state_end, Phi, _Qd = integrate_variational(initial_state, epoch1, force_models)
 
     # Analytical: Phi ≈ I + A * dt for small dt
     A = dynamics_jacobian(initial_state, REFERENCE_EPOCH, force_models)
@@ -1219,7 +1219,7 @@ def test_variational_stm_matches_finite_differences() -> None:
     epoch1 = REFERENCE_EPOCH + TimeDelta(60.0, format="sec")
 
     # Variational STM
-    state_end, Phi_var = integrate_variational(initial_state, epoch1, force_models)
+    state_end, Phi_var, _Qd_var = integrate_variational(initial_state, epoch1, force_models)
 
     # Finite-difference STM (independent reference)
     phi_fd_dict = state_transition_matrix(propagator, initial_state, (epoch1,))
@@ -1238,7 +1238,7 @@ def test_variational_stm_initial_epoch_is_identity() -> None:
     propagator = TwoBodyPropagation()
     force_models = list(propagator.force_models)
 
-    state_end, Phi = integrate_variational(initial_state, REFERENCE_EPOCH, force_models)
+    state_end, Phi, _Qd = integrate_variational(initial_state, REFERENCE_EPOCH, force_models)
     assert np.allclose(Phi, np.eye(6), atol=1e-12)
 
 

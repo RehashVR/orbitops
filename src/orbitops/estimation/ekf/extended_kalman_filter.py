@@ -551,9 +551,11 @@ class ExtendedKalmanFilter:
         # Get force models from the propagator
         force_models = list(getattr(self._propagator, "force_models", [CentralGravity()]))
 
-        # Integrate the augmented system [x; vec(Φ)] for consistent
+        # Integrate the augmented system [x; vec(Φ); vec(Q)] for consistent
         # state and covariance propagation
-        state_end_arr, Phi_end = integrate_variational(state, epoch_to, force_models)
+        state_end_arr, Phi_end, Qd = integrate_variational(
+            state, epoch_to, force_models, process_noise=self._process_noise
+        )
 
         state_to = FramedState(
             state=StateVector(
@@ -572,17 +574,19 @@ class ExtendedKalmanFilter:
 
         # Propagate covariance: P_minus = Φ P_plus Φᵀ + Qd
         P_plus = covariance
-        Qd = np.zeros((6, 6), dtype=float)
-
-        if self._process_noise is not None:
-            dt = (epoch_to - epoch_from).sec
-            Qd = self._process_noise.discrete_covariance(dt)
-
         P_minus = Phi_end @ P_plus @ Phi_end.T + Qd
 
         # Symmetrise to remove integration asymmetry
         P_minus = 0.5 * (P_minus + P_minus.T)
         evals, evecs = np.linalg.eigh(P_minus)
+        # Clip only negligible negative eigenvalues (floating-point roundoff);
+        # materially negative eigenvalues indicate a real problem.
+        tol = 1e-10 * max(1.0, np.abs(evals).max())
+        if np.any(evals < -tol):
+            min_eval = evals[0]
+            raise ValueError(
+                f"Predicted covariance has materially negative eigenvalue: {min_eval:.6e}"
+            )
         evals = np.clip(evals, 0.0, None)
         P_minus = (evecs * evals) @ evecs.T
 
@@ -732,6 +736,12 @@ class ExtendedKalmanFilter:
             # Symmetrise and project onto PSD cone
             P_corr = 0.5 * (P_corr + P_corr.T)
             evals, evecs = np.linalg.eigh(P_corr)
+            tol = 1e-10 * max(1.0, np.abs(evals).max())
+            if np.any(evals < -tol):
+                min_eval = evals[0]
+                raise ValueError(
+                    f"Corrected covariance has materially negative eigenvalue: {min_eval:.6e}"
+                )
             evals = np.clip(evals, 0.0, None)
             P_corr = (evecs * evals) @ evecs.T
 
