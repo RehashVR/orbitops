@@ -1242,6 +1242,85 @@ def test_variational_stm_initial_epoch_is_identity() -> None:
     assert np.allclose(Phi, np.eye(6), atol=1e-12)
 
 
+def test_ekf_propagate_uses_integrated_process_noise() -> None:
+    """EKF covariance prediction uses Qd from integrate_variational, not
+    the constant-velocity analytical approximation."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+    P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+    propagator = TwoBodyPropagation()
+    force_models = list(propagator.force_models)
+    pn = process_noise(Qa=((1e-4, 0, 0), (0, 1e-4, 0), (0, 0, 1e-4)))
+
+    kf = ExtendedKalmanFilter(
+        initial_state=initial_state,
+        initial_covariance=P0,
+        propagator=propagator,
+        initial_epoch=REFERENCE_EPOCH,
+        process_noise=pn,
+    )
+
+    epoch1 = REFERENCE_EPOCH + TimeDelta(10.0, format="sec")
+
+    # Compute independently via integrate_variational
+    state_pred, Phi, Qd_integrated = integrate_variational(
+        initial_state, epoch1, force_models, process_noise=pn
+    )
+
+    # Run the EKF predict step
+    state_pred2, P_pred, Qd_used = kf._propagate_state_and_covariance(
+        initial_state, P0, REFERENCE_EPOCH, epoch1
+    )
+
+    # Covariance prediction must match Φ P+ Φᵀ + Qd_integrated
+    P_expected = Phi @ P0 @ Phi.T + Qd_integrated
+    assert np.allclose(P_pred, P_expected, rtol=1e-10, atol=1e-12)
+
+    # Qd used must equal the integrated Qd
+    assert np.allclose(Qd_used, Qd_integrated, rtol=1e-12, atol=1e-12)
+
+
+def test_ekf_zero_process_noise_gives_zero_Qd() -> None:
+    """With process_noise=None, Qd from integrate_variational must be zero
+    and the EKF must use that zero Qd."""
+    pos0, vel0 = circular_state(7000.0)
+    initial_state = _make_state(pos0, vel0, REFERENCE_EPOCH)
+    P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+    propagator = TwoBodyPropagation()
+    force_models = list(propagator.force_models)
+    process_noise_cfg = None
+
+    kf = ExtendedKalmanFilter(
+        initial_state=initial_state,
+        initial_covariance=P0,
+        propagator=propagator,
+        initial_epoch=REFERENCE_EPOCH,
+        process_noise=process_noise_cfg,
+    )
+
+    epoch1 = REFERENCE_EPOCH + TimeDelta(10.0, format="sec")
+
+    # Compute independently via integrate_variational
+    state_pred, Phi, Qd_integrated = integrate_variational(
+        initial_state, epoch1, force_models, process_noise=None
+    )
+    assert np.allclose(Qd_integrated, np.zeros((6, 6)))
+
+    # Run EKF predict step
+    state_pred2, P_pred, Qd_used = kf._propagate_state_and_covariance(
+        initial_state, P0, REFERENCE_EPOCH, epoch1
+    )
+
+    # Qd used must be zero
+    assert np.allclose(Qd_used, np.zeros((6, 6)))
+
+    # Covariance prediction must be Φ P⁺ Φᵀ + 0
+    P_expected = Phi @ P0 @ Phi.T
+    assert np.allclose(P_pred, P_expected, rtol=1e-12, atol=1e-12)
+
+
 # ---------------------------------------------------------------------------
 # N. Simultaneous measurement stacking
 # ---------------------------------------------------------------------------
