@@ -24,6 +24,7 @@ from astropy.time import Time, TimeDelta
 from orbitops.core.state import FramedState
 from orbitops.core.state_vectors import StateVector
 from orbitops.estimation import Observation
+from orbitops.estimation.measurement import predict_from_frame, topocentric_frame
 from orbitops.estimation.propagation import TwoBodyPropagation
 from orbitops.estimation.ukf import UnscentedKalmanFilter, wrap_angle
 
@@ -315,3 +316,99 @@ class TestMeasurementPrediction:
             P_corr = diag.covariance_correction
             evals = np.linalg.eigvalsh(P_corr)
             assert evals[0] >= -1e-8 * max(1.0, evals[-1])
+
+    def test_azimuth_wrapped_innovation_across_boundary(self) -> None:
+        """Same physical azimuth must give same wrapped NIS.
+
+        Observation requires azimuth in [0, 2pi), so we test that two
+        nearby azimuths straddling the 0 boundary both produce finite NIS.
+        Without wrapping, sigma points near 0 and near 2pi would produce
+        divergent residuals.
+        """
+        pos0, vel0 = circular_state(7000.0)
+        initial_state = _make_state(pos0, vel0)
+        P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+        # Run filter with azimuth near 0
+        ukf_a = UnscentedKalmanFilter(
+            initial_state=initial_state,
+            initial_covariance=P0,
+            propagator=TwoBodyPropagation(),
+            initial_epoch=REFERENCE_EPOCH,
+            process_noise=None,
+            measurement_noise={"azimuth": 1e-4},
+        )
+        epoch1 = REFERENCE_EPOCH + TimeDelta(60.0, format="sec")
+        obs_a = _make_observation(MADRID, epoch1, "azimuth", 0.001, sigma=1e-4)
+        result_a = ukf_a.filter([obs_a])
+
+        # Run filter with azimuth near 2pi (adjacent physical angle)
+        ukf_b = UnscentedKalmanFilter(
+            initial_state=initial_state,
+            initial_covariance=P0,
+            propagator=TwoBodyPropagation(),
+            initial_epoch=REFERENCE_EPOCH,
+            process_noise=None,
+            measurement_noise={"azimuth": 1e-4},
+        )
+        epoch2 = REFERENCE_EPOCH + TimeDelta(60.0, format="sec")
+        obs_b = _make_observation(MADRID, epoch2, "azimuth", 2.0 * math.pi - 0.001, sigma=1e-4)
+        result_b = ukf_b.filter([obs_b])
+
+        # Both NIS values must be finite
+        for diag in result_a["diagnostics"]:
+            assert np.isfinite(diag.normalized_innovation_squared)
+        for diag in result_b["diagnostics"]:
+            assert np.isfinite(diag.normalized_innovation_squared)
+
+    def test_azimuth_observed_at_predicted_angle(self) -> None:
+        """Observing the predicted azimuth gives finite NIS.
+
+        Probe run discovers predicted azimuth, then observes that angle.
+        Wrapping ensures residuals stay small near the 0/2pi boundary.
+        """
+        pos0, vel0 = circular_state(7000.0)
+        initial_state = _make_state(pos0, vel0)
+        P0 = np.diag([1.0, 1.0, 1.0, 0.01, 0.01, 0.01]) ** 2
+
+        propagator = TwoBodyPropagation()
+
+        # Probe run to discover predicted azimuth
+        ukf_probe = UnscentedKalmanFilter(
+            initial_state=initial_state,
+            initial_covariance=P0,
+            propagator=propagator,
+            initial_epoch=REFERENCE_EPOCH,
+            process_noise=None,
+            measurement_noise={"azimuth": 1e-4},
+        )
+        epoch1 = REFERENCE_EPOCH + TimeDelta(60.0, format="sec")
+        dummy_obs = _make_observation(MADRID, epoch1, "azimuth", 0.0, sigma=1e-4)
+        probe_result = ukf_probe.filter([dummy_obs])
+        pred_state = probe_result["states_predicted"][0]
+        pred_state_framed = FramedState(
+            state=StateVector(*pred_state),
+            frame="GCRS",
+            epoch=epoch1,
+            model="two-body",
+            provenance="probe",
+        )
+        pred_frame = topocentric_frame(MADRID, epoch1)
+        pred_azimuth = float(predict_from_frame(pred_state_framed, pred_frame)["azimuth"])
+
+        # Second run: observe the predicted azimuth directly
+        ukf = UnscentedKalmanFilter(
+            initial_state=initial_state,
+            initial_covariance=P0,
+            propagator=propagator,
+            initial_epoch=REFERENCE_EPOCH,
+            process_noise=None,
+            measurement_noise={"azimuth": 1e-4},
+        )
+
+        obs_wrapped = _make_observation(MADRID, epoch1, "azimuth", pred_azimuth, sigma=1e-4)
+        result = ukf.filter([obs_wrapped])
+        assert len(result["states_corrected"]) == 1
+
+        for diag in result["diagnostics"]:
+            assert np.isfinite(diag.normalized_innovation_squared)

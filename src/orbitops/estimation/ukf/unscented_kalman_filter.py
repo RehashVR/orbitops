@@ -737,14 +737,30 @@ class UnscentedKalmanFilter:
             # z_pred = sum(Wm[i] * Z[i])
             z_pred = np.sum(Wm[:, np.newaxis] * Z, axis=0)
 
-            # ---- Compute the innovation y = z - z_pred ----
+            # ---- Handle azimuth: circular mean for predicted azimuth ----
+            z_pred_wrapped = z_pred.copy()
+            for k, mtype in enumerate(measurement_types):
+                if mtype == "azimuth":
+                    z_pred_wrapped[k] = circular_mean_azimuth(Z[:, k], Wm)
+
+            # ---- Compute the innovation y = z - z_pred_wrapped ----
             # Both must be 1-D for correct broadcasting
-            y = measurement_values.ravel() - z_pred.ravel()
+            y = measurement_values.ravel() - z_pred_wrapped
+
+            # ---- Wrap azimuth residuals in the innovation ----
+            y_wrapped = y.copy()
+            for k, mtype in enumerate(measurement_types):
+                if mtype == "azimuth":
+                    y_wrapped[k] = wrap_angle(y[k])
 
             # ---- Innovation covariance: S = R + sum(Wc[i] * dz[i] @ dz[i].T) ----
+            # Use wrapped residuals for azimuth components
             dz_list = []
             for i in range(n_sigma):
-                dz = Z[i] - z_pred  # shape (n_meas,)
+                dz = Z[i] - z_pred_wrapped
+                for k, mtype in enumerate(measurement_types):
+                    if mtype == "azimuth":
+                        dz[k] = wrap_angle(dz[k])
                 dz_list.append(dz)
 
             # S = R + sum over i of Wc[i] * outer(dz[i], dz[i])
@@ -772,8 +788,8 @@ class UnscentedKalmanFilter:
                 # Singular innovation covariance: no update possible
                 K = np.zeros((UKF_N, n_meas), dtype=float)
 
-            # ---- State update: x_updated = state_pred + K @ y ----
-            x_updated = state_pred + K @ y
+            # ---- State update: x_updated = state_pred + K @ y_wrapped ----
+            x_updated = state_pred + K @ y_wrapped
 
             # ---- Covariance update: P_updated = P_pred - K @ S @ K.T ----
             P_updated = P_pred - K @ S @ K.T
@@ -788,13 +804,6 @@ class UnscentedKalmanFilter:
             evals = np.clip(evals, 0.0, None)
             evecs = np.linalg.eigh(P_updated)[1]  # eigenvectors
             P_updated = (evecs * evals) @ evecs.T
-
-            # ---- Handle angular measurement wrapping for azimuth ----
-            # If any measurement is azimuth, wrap the innovation and
-            # recompute S with wrapped residuals.
-            # For now, this is a placeholder; full angular handling
-            # would require checking measurement types and wrapping
-            # individual components.
 
             # Update for next epoch
             x_curr = FramedState(
