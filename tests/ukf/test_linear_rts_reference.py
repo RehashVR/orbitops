@@ -222,12 +222,9 @@ def _run_linear_rts_reference(system: dict) -> tuple:
     x0 = system["x0"]
     P0 = system["P0"]
     measurements = system["measurements"]
-    n_epochs = system["n_epochs"]
 
     # Forward pass: linear Kalman filter
-    x_pred, P_pred, x_filt, P_filt = _linear_kalman_filter(
-        F, H, Q, R, x0, P0, measurements
-    )
+    x_pred, P_pred, x_filt, P_filt = _linear_kalman_filter(F, H, Q, R, x0, P0, measurements)
 
     # Backward pass: RTS smoother
     x_smooth, P_smooth = _linear_rts_smoother(F, Q, x_pred, P_pred, x_filt, P_filt)
@@ -260,8 +257,7 @@ class TestLinearRtsReference:
             )
             evals = np.linalg.eigvalsh(P_smooth[k])
             assert evals[0] >= -1e-8 * max(1.0, np.abs(evals).max()), (
-                f"Smoothed covariance at epoch {k} is not PSD: "
-                f"min eigenvalue = {evals[0]:.6e}"
+                f"Smoothed covariance at epoch {k} is not PSD: min eigenvalue = {evals[0]:.6e}"
             )
 
     def test_linear_rts_uncertainty_reduction(self, linear_system):
@@ -427,31 +423,27 @@ class TestLinearRtsReference:
         )
         smooth_result = smoother.smooth(
             epochs=tuple(
-                REFERENCE_EPOCH + TimeDelta(k * system["dt"], format="sec")
-                for k in range(n_epochs)
+                REFERENCE_EPOCH + TimeDelta(k * system["dt"], format="sec") for k in range(n_epochs)
             ),
             states_corrected=ukf_result["states_corrected"],
             covariances_corrected=ukf_result["covariances_corrected"],
             states_predicted=ukf_result["states_predicted"],
             covariances_predicted=ukf_result["covariances_predicted"],
             process_noise_contributions=tuple(
-                d.process_noise_contribution
-                for d in ukf_result["diagnostics"]
+                d.process_noise_contribution for d in ukf_result["diagnostics"]
             ),
         )
 
         smooth_result = smoother.smooth(
             epochs=tuple(
-                REFERENCE_EPOCH + TimeDelta(k * system["dt"], format="sec")
-                for k in range(n_epochs)
+                REFERENCE_EPOCH + TimeDelta(k * system["dt"], format="sec") for k in range(n_epochs)
             ),
             states_corrected=ukf_result["states_corrected"],
             covariances_corrected=ukf_result["covariances_corrected"],
             states_predicted=ukf_result["states_predicted"],
             covariances_predicted=ukf_result["covariances_predicted"],
             process_noise_contributions=tuple(
-                d.process_noise_contribution
-                for d in ukf_result["diagnostics"]
+                d.process_noise_contribution for d in ukf_result["diagnostics"]
             ),
         )
 

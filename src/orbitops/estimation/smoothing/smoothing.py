@@ -182,4 +182,3 @@ def vector_to_state(
 # Alias for clarity in smoothing documentation; functionally identical to
 # SmoothingInputRecord.
 FilterHistoryEntry = SmoothingInputRecord
-

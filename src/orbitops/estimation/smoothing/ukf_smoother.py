@@ -145,9 +145,7 @@ class UkfRtsSmoother:
         filter_history = []
         for k in range(n):
             pn_contrib = (
-                process_noise_contributions[k]
-                if process_noise_contributions is not None
-                else None
+                process_noise_contributions[k] if process_noise_contributions is not None else None
             )
             filter_history.append(
                 SmoothingInputRecord(
@@ -275,8 +273,7 @@ class UkfRtsSmoother:
             states_predicted=ukf_result["states_predicted"],
             covariances_predicted=ukf_result["covariances_predicted"],
             process_noise_contributions=tuple(
-                d.get("process_noise_contribution")
-                for d in ukf_result["diagnostics"]
+                d.get("process_noise_contribution") for d in ukf_result["diagnostics"]
             ),
         )
 

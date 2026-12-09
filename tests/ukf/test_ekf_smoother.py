@@ -94,7 +94,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 60.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0 + k * 0.1, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0 + k * 0.1,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_{k}",
                 )
             )
@@ -148,7 +152,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 60.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_psd_{k}",
                 )
             )
@@ -164,8 +172,7 @@ class TestEkfSmoother:
             )
             evals = np.linalg.eigvalsh(P)
             assert evals[0] >= -1e-8 * max(1.0, np.abs(evals).max()), (
-                f"Smoothed covariance at epoch {k} is not PSD: "
-                f"min eigenvalue = {evals[0]:.6e}"
+                f"Smoothed covariance at epoch {k} is not PSD: min eigenvalue = {evals[0]:.6e}"
             )
 
     def test_ekf_smoother_uncertainty_reduction(self):
@@ -191,7 +198,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 60.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_ur_{k}",
                 )
             )
@@ -230,7 +241,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 60.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_circ_{k}",
                 )
             )
@@ -274,7 +289,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 30.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_ecc_{k}",
                 )
             )
@@ -311,7 +330,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 45.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_inc_{k}",
                 )
             )
@@ -347,7 +370,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 60.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_nopn_{k}",
                 )
             )
@@ -381,7 +408,11 @@ class TestEkfSmoother:
 
         obs_list = [
             _make_observation(
-                MADRID, REFERENCE_EPOCH, "range", 7000.0, sigma=0.01,
+                MADRID,
+                REFERENCE_EPOCH,
+                "range",
+                7000.0,
+                sigma=0.01,
                 observation_id="ekf_smooth_single",
             )
         ]
@@ -430,7 +461,11 @@ class TestEkfSmoother:
             epoch = REFERENCE_EPOCH + TimeDelta(k * 60.0, format="sec")
             obs_list.append(
                 _make_observation(
-                    MADRID, epoch, "range", 7000.0, sigma=0.01,
+                    MADRID,
+                    epoch,
+                    "range",
+                    7000.0,
+                    sigma=0.01,
                     observation_id=f"ekf_smooth_unchanged_{k}",
                 )
             )
@@ -438,7 +473,10 @@ class TestEkfSmoother:
         ekf_result = ekf.filter(obs_list)
 
         # Save copies of filter results
-        states_corrected_before = [np.array([s.state.x, s.state.y, s.state.z, s.state.vx, s.state.vy, s.state.vz]) for s in ekf_result.states_corrected]
+        states_corrected_before = [
+            np.array([s.state.x, s.state.y, s.state.z, s.state.vx, s.state.vy, s.state.vz])
+            for s in ekf_result.states_corrected
+        ]
         covariances_corrected_before = [c.copy() for c in ekf_result.covariances_corrected]
 
         smoother = EkfRtsSmoother(propagator=propagator, process_noise=pn)
@@ -447,13 +485,18 @@ class TestEkfSmoother:
         # Filter results must be unchanged
         for k in range(len(ekf_result.states_corrected)):
             states_corrected_after = np.array(
-                [ekf_result.states_corrected[k].state.x, ekf_result.states_corrected[k].state.y,
-                 ekf_result.states_corrected[k].state.z, ekf_result.states_corrected[k].state.vx,
-                 ekf_result.states_corrected[k].state.vy, ekf_result.states_corrected[k].state.vz]
+                [
+                    ekf_result.states_corrected[k].state.x,
+                    ekf_result.states_corrected[k].state.y,
+                    ekf_result.states_corrected[k].state.z,
+                    ekf_result.states_corrected[k].state.vx,
+                    ekf_result.states_corrected[k].state.vy,
+                    ekf_result.states_corrected[k].state.vz,
+                ]
             )
             assert np.allclose(states_corrected_before[k], states_corrected_after), (
                 f"Filter corrected state at epoch {k} was modified by smoothing"
             )
-            assert np.allclose(covariances_corrected_before[k], ekf_result.covariances_corrected[k]), (
-                f"Filter corrected covariance at epoch {k} was modified by smoothing"
-            )
+            assert np.allclose(
+                covariances_corrected_before[k], ekf_result.covariances_corrected[k]
+            ), f"Filter corrected covariance at epoch {k} was modified by smoothing"

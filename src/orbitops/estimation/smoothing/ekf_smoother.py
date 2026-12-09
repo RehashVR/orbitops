@@ -125,9 +125,7 @@ class EkfRtsSmoother:
         filter_history = []
         for k in range(n):
             pn_contrib = (
-                process_noise_contributions[k]
-                if process_noise_contributions is not None
-                else None
+                process_noise_contributions[k] if process_noise_contributions is not None else None
             )
             filter_history.append(
                 SmoothingInputRecord(
@@ -178,9 +176,7 @@ class EkfRtsSmoother:
             # Using stable linear solve (no explicit inverse):
             #   C_k.T = solve(P_predicted_k+1.T, Phi_k @ P_filtered_k.T)
             #   C_k   = solve(P_predicted_k+1.T, Phi_k @ P_filtered_k.T).T
-            C_k_T = np.linalg.solve(
-                P_predicted_k1.T, Phi_k @ P_filtered_k.T
-            )
+            C_k_T = np.linalg.solve(P_predicted_k1.T, Phi_k @ P_filtered_k.T)
             C_k = C_k_T.T
 
             # State update:

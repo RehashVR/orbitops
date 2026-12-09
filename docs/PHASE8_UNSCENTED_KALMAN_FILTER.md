@@ -230,15 +230,18 @@ Jacobians; UKF: sigma points). No assumption of UKF superiority.
 
 | Test Suite | Tests | Passed | Failed |
 |------------|-------|--------|--------|
-| Sigma points | 9 | 9 | 0 |
-| Linear KF reference | 6 | 6 | 0 |
+| Sigma points | 14 | 14 | 0 |
+| Linear KF reference | 8 | 8 | 0 |
+| Linear RTS reference | 3 | 3 | 0 |
 | Orbital prediction | 8 | 8 | 0 |
-| Measurement validation | 18 | 18 | 0 |
-| Numerical stability | 10 | 10 | 0 |
+| Measurement validation | 12 | 12 | 0 |
+| Numerical stability | 9 | 9 | 0 |
 | EKF vs UKF comparison | 2 | 2 | 0 |
-| **Total UKF** | **55** | **55** | **0** |
+| EKF smoother | 10 | 10 | 0 |
+| UKF smoother | 1 | 1 | 0 |
+| **Total UKF** | **67** | **67** | **0** |
 | Phase 1–7 regression | 735 | 735 | 0 |
-| **Grand total** | **790** | **790** | **0** |
+| **Grand total** | **802** | **802** | **0** |
 
 ## Known Limitations
 
