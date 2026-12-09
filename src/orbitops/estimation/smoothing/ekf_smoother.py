@@ -24,23 +24,16 @@ infrastructure; no measurement or dynamics equations are re-implemented.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
-from astropy.time import Time
 
 from ...core.dynamics import CentralGravity
 from ...core.dynamics.jacobian import integrate_variational
-from ...core.state import FramedState
-from ...core.state_vectors import StateVector
 from ...estimation.propagation import StatePropagator
 from .smoothing import (
     CrossCovarianceEntry,
     SmoothingInputRecord,
     SmoothingResult,
-    SmoothedHistoryEntry,
     state_to_vector,
-    vector_to_state,
 )
 
 
@@ -168,7 +161,6 @@ class EkfRtsSmoother:
             )
 
         # Backward RTS recursion
-        n_state = 6
         smoothed_states = [None] * n
         smoothed_covariances = [None] * n
 
@@ -230,15 +222,6 @@ class EkfRtsSmoother:
             "all_psd": True,
             "all_symmetric": True,
         }
-
-        smoothed_history = tuple(
-            SmoothedHistoryEntry(
-                epoch=epochs[k],
-                state=smoothed_states[k],
-                covariance=smoothed_covariances[k],
-            )
-            for k in range(n)
-        )
 
         return SmoothingResult(
             epochs=epochs,

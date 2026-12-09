@@ -20,17 +20,17 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from astropy.time import Time, TimeDelta
+from astropy.time import TimeDelta
 
 from orbitops.core.state import FramedState
 from orbitops.core.state_vectors import StateVector
 from orbitops.estimation import Observation, process_noise
 from orbitops.estimation.ekf import ExtendedKalmanFilter
 from orbitops.estimation.propagation import TwoBodyPropagation
-from orbitops.estimation.smoothing import EkfRtsSmoother, UkfRtsSmoother, state_to_vector
+from orbitops.estimation.smoothing import EkfRtsSmoother, UkfRtsSmoother
 from orbitops.estimation.ukf import UnscentedKalmanFilter
 
-from ..estimation.synthetic import REFERENCE_EPOCH, circular_state
+from ..estimation.synthetic import REFERENCE_EPOCH
 
 
 def _linear_kalman_filter(
@@ -129,7 +129,7 @@ def _make_linear_observations(
     rng = np.random.default_rng(42)
     measurements = []
     x = x0.copy()
-    for k in range(n_epochs):
+    for _k in range(n_epochs):
         z = H @ x + rng.multivariate_normal(np.zeros(H.shape[0]), R)
         measurements.append(z)
         x = F @ x + rng.multivariate_normal(np.zeros(F.shape[0]), Q)

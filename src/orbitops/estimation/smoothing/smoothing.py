@@ -9,7 +9,6 @@ matrices are 6×6 in [km², km²/s, km²/s²].
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 import numpy as np
 from astropy.time import Time

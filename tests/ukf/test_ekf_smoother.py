@@ -18,7 +18,6 @@ Tests the EKF smoother against orbital propagation scenarios:
 from __future__ import annotations
 
 import numpy as np
-import pytest
 from astropy.time import Time, TimeDelta
 
 from orbitops.core.state import FramedState
@@ -443,7 +442,7 @@ class TestEkfSmoother:
         covariances_corrected_before = [c.copy() for c in ekf_result.covariances_corrected]
 
         smoother = EkfRtsSmoother(propagator=propagator, process_noise=pn)
-        smooth_result = smoother.smooth_result(ekf_result)
+        smoother.smooth_result(ekf_result)
 
         # Filter results must be unchanged
         for k in range(len(ekf_result.states_corrected)):

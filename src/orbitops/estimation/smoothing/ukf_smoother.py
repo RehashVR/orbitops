@@ -30,10 +30,7 @@ infrastructure; no measurement or dynamics equations are re-implemented.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
-from astropy.time import Time
 
 from ...core.dynamics import CentralGravity
 from ...core.state import FramedState
@@ -45,9 +42,7 @@ from .smoothing import (
     CrossCovarianceEntry,
     SmoothingInputRecord,
     SmoothingResult,
-    SmoothedHistoryEntry,
     state_to_vector,
-    vector_to_state,
 )
 
 
@@ -247,15 +242,6 @@ class UkfRtsSmoother:
             "all_symmetric": True,
         }
 
-        smoothed_history = tuple(
-            SmoothedHistoryEntry(
-                epoch=epochs[k],
-                state=smoothed_states[k],
-                covariance=smoothed_covariances[k],
-            )
-            for k in range(n)
-        )
-
         return SmoothingResult(
             epochs=epochs,
             smoothed_states=tuple(smoothed_states),
@@ -299,8 +285,8 @@ class UkfRtsSmoother:
         state_filtered_k: FramedState,
         covariance_filtered_k: np.ndarray,
         state_predicted_k1: FramedState,
-        epoch_from: Time,
-        epoch_to: Time,
+        epoch_from,
+        epoch_to,
     ) -> np.ndarray:
         """Compute the inter-epoch cross-covariance C_k via sigma points.
 

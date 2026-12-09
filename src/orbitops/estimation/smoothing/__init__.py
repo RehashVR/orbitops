@@ -7,16 +7,16 @@ interval. Supports both EKF-based and UKF-based RTS smoothing.
 
 from __future__ import annotations
 
+from .ekf_smoother import EkfRtsSmoother
 from .smoothing import (
     CrossCovarianceEntry,
     FilterHistoryEntry,
-    SmoothingInputRecord,
     SmoothedHistoryEntry,
+    SmoothingInputRecord,
     SmoothingResult,
     state_to_vector,
     vector_to_state,
 )
-from .ekf_smoother import EkfRtsSmoother
 from .ukf_smoother import UkfRtsSmoother
 
 __all__ = [

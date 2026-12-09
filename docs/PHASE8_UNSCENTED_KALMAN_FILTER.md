@@ -236,9 +236,9 @@ Jacobians; UKF: sigma points). No assumption of UKF superiority.
 | Measurement validation | 18 | 18 | 0 |
 | Numerical stability | 10 | 10 | 0 |
 | EKF vs UKF comparison | 2 | 2 | 0 |
-| **Total UKF** | **51** | **51** | **0** |
+| **Total UKF** | **55** | **55** | **0** |
 | Phase 1–7 regression | 735 | 735 | 0 |
-| **Grand total** | **786** | **786** | **0** |
+| **Grand total** | **790** | **790** | **0** |
 
 ## Known Limitations
 
@@ -278,7 +278,7 @@ Commit on `phase8-unscented-kalman-filter` branch, preserving all Phase 7 commit
 
 **Phase 8 is accepted** based on:
 - Linear Kalman filter reference validation passing (mandatory gate), both Q=0 and Q≠0
-- All 51 UKF tests passing
+- All 55 UKF tests passing
 - All 735 Phase 1–7 tests preserved with zero regressions
 - Ruff checks and formatting passing
 - EKF completely preserved and unchanged
