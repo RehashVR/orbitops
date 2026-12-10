@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -221,6 +222,9 @@ def _json_default(obj: Any) -> Any:
     # EarthModel
     if hasattr(obj, "name") and hasattr(obj, "equatorial_radius_km"):
         return {"name": obj.name, "equatorial_radius_km": obj.equatorial_radius_km}
+    # Objects with __dict__ (e.g., dynamically created diagnostics objects)
+    if hasattr(obj, "__dict__"):
+        return obj.__dict__
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
@@ -421,7 +425,7 @@ def _run_mission_analyze(config: dict, indent: int, output_path: Path | None) ->
                         "start": iv.start.isot,
                         "end": iv.end.isot,
                         "regime": iv.regime,
-                        "duration_seconds": float(iv.duration),
+                        "duration_seconds": float(iv.duration_seconds),
                     }
                     for iv in eclipse.intervals
                 ],
@@ -453,16 +457,8 @@ def _run_mission_analyze(config: dict, indent: int, output_path: Path | None) ->
                     {
                         "epoch": ev.epoch.isot,
                         "kind": ev.kind,
-                        "position_km": [
-                            ev.position.x,
-                            ev.position.y,
-                            ev.position.z,
-                        ],
-                        "velocity_km_s": [
-                            ev.velocity.x,
-                            ev.velocity.y,
-                            ev.velocity.z,
-                        ],
+                        "position_km": list(ev.position),
+                        "velocity_km_s": list(ev.velocity),
                     }
                     for ev in events.events
                 ],
@@ -477,7 +473,7 @@ def _run_mission_analyze(config: dict, indent: int, output_path: Path | None) ->
                 "sample_interval_seconds": sample_interval_seconds,
             },
         }
-        _write_output(output, None, indent)
+        _write_output(output, output_path, indent)
         return 0
 
     except Exception as e:
@@ -579,6 +575,19 @@ def _run_maneuver_design(config: dict, indent: int, output_path: Path | None) ->
             initial_mass_kg = config.get("initial_mass_kg", 1000.0)
             force_models = config.get("force_models")
 
+            # Convert config maneuver dicts to DeltaV objects
+            from ..maneuver.models import DeltaV
+
+            maneuver_dicts = []
+            for m in maneuvers:
+                dv = DeltaV(
+                    vector_gcrs_km_s=tuple(m["delta_v_km_s"]),
+                    magnitude_km_s=float(math.sqrt(sum(c * c for c in m["delta_v_km_s"]))),
+                    frame=m.get("frame", "GCRS"),
+                )
+                maneuver_dicts.append({**m, "delta_v": dv, "epoch": Time(m["epoch"])})
+            maneuvers = maneuver_dicts
+
             result = execute_sequence(
                 initial_state=initial_state,
                 initial_epoch=Time(config["initial_epoch"]),
@@ -624,7 +633,7 @@ def _run_maneuver_design(config: dict, indent: int, output_path: Path | None) ->
                 "mu_km3_s2": mu,
             },
         }
-        _write_output(output, None, indent)
+        _write_output(output, output_path, indent)
         return 0
 
     except Exception as e:
@@ -715,6 +724,7 @@ def _run_orbit_estimate(config: dict, indent: int, output_path: Path | None) -> 
 
         if method == "batch":
             propagator_type = config.get("propagator", "two_body")
+            force_models = None
             if propagator_type == "two_body":
                 propagator = TwoBodyPropagation()
             elif propagator_type == "dop853":
@@ -729,10 +739,10 @@ def _run_orbit_estimate(config: dict, indent: int, output_path: Path | None) -> 
 
             estimator = BatchLeastSquaresEstimator(
                 observations=tuple(obs_list),
-                propagator=propagator,
                 reference_epoch=Time(config["reference_epoch"]),
+                initial_state=initial_state,
+                force_models=force_models,
             )
-            estimator.initial_state = initial_state
             estimator.initial_covariance = initial_covariance
             result = estimator.estimate()
             results["batch"] = {
@@ -744,25 +754,20 @@ def _run_orbit_estimate(config: dict, indent: int, output_path: Path | None) -> 
                     "vy": result.estimated_state.vy,
                     "vz": result.estimated_state.vz,
                 },
-                "estimated_covariance": result.estimated_covariance.tolist()
-                if result.estimated_covariance is not None
-                else None,
+                "estimated_covariance": result.covariance,
                 "converged": result.converged,
                 "iterations": result.iterations,
                 "nfev": result.nfev,
-                "weighted_residual_rms": result.weighted_residual_rms,
+                "weighted_residual_rms": result.weighted_residual_norm,
                 "chi_square": result.chi_square,
                 "reduced_chi_square": result.reduced_chi_square,
                 "observability_diagnostics": {
-                    "rank": result.observability_diagnostics.rank,
-                    "singular_values": result.observability_diagnostics.singular_values.tolist(),
-                    "condition_number": result.observability_diagnostics.condition_number,
-                    "covariance_available": result.observability_diagnostics.covariance_available,
-                }
-                if result.observability_diagnostics
-                else None,
+                    "rank": result.diagnostics.jacobian_rank,
+                    "singular_values": list(result.diagnostics.singular_values),
+                    "condition_number": result.diagnostics.condition_number,
+                    "covariance_available": result.diagnostics.covariance_available,
+                },
                 "warnings": result.warnings,
-                "provenance": result.provenance.__dict__,
             }
 
         elif method == "ekf":
@@ -829,7 +834,7 @@ def _run_orbit_estimate(config: dict, indent: int, output_path: Path | None) -> 
                 "method": method,
             },
         }
-        _write_output(output, None, indent)
+        _write_output(output, output_path, indent)
         return 0
 
     except Exception as e:
@@ -1020,7 +1025,7 @@ def _run_orbit_smooth(config: dict, indent: int, output_path: Path | None) -> in
                 "estimator_type": estimator_type,
             },
         }
-        _write_output(output, None, indent)
+        _write_output(output, output_path, indent)
         return 0
 
     except Exception as e:

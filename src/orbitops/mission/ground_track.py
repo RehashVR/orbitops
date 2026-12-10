@@ -112,17 +112,16 @@ def ground_track(
                 f"'{state.frame}'. Transform to ITRS before calling this "
                 "service."
             )
-        position = state.position
-        latitude, longitude, altitude = itrs_to_geodetic(position)
+        latitude, longitude, altitude = itrs_to_geodetic((state.x, state.y, state.z))
         points.append(
             GroundTrackPoint(
                 epoch=epoch,
                 latitude_deg=latitude,
                 longitude_deg=longitude,
                 altitude_km=altitude,
-                x_itrs_km=position[0],
-                y_itrs_km=position[1],
-                z_itrs_km=position[2],
+                x_itrs_km=state.x,
+                y_itrs_km=state.y,
+                z_itrs_km=state.z,
             )
         )
     if not points:

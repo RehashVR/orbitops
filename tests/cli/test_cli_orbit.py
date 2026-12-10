@@ -55,6 +55,30 @@ OBSERVATIONS = [
         "value": 7002.0,
         "sigma": 0.01,
     },
+    {
+        "observation_id": "madrid_3",
+        "station": "MADRID",
+        "epoch": "2026-06-01T03:00:00",
+        "measurement_type": "range",
+        "value": 7003.0,
+        "sigma": 0.01,
+    },
+    {
+        "observation_id": "madrid_4",
+        "station": "MADRID",
+        "epoch": "2026-06-01T04:00:00",
+        "measurement_type": "range",
+        "value": 7004.0,
+        "sigma": 0.01,
+    },
+    {
+        "observation_id": "madrid_5",
+        "station": "MADRID",
+        "epoch": "2026-06-01T05:00:00",
+        "measurement_type": "range",
+        "value": 7005.0,
+        "sigma": 0.01,
+    },
 ]
 
 
