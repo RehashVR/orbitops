@@ -18,7 +18,7 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 
 ## Current Implementation Status
 
-**Phase 6 (Orbit Determination) — implemented and tested.**
+**Phases 1–9 — implemented and tested.**
 
 | Capability | Status | Validation |
 |------------|--------|------------|
@@ -37,6 +37,9 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 | Central gravity, J2, drag, SRP, third-body force models | Implemented, tested | Independent analytical references |
 | Impulsive maneuvers, Hohmann/bi-elliptic/plane change, Lambert, propellant budget | Implemented, tested | Independent transfer geometry + propagator-consistent Lambert polish |
 | Batch orbit determination (range, range-rate, azimuth, elevation) | Implemented, tested | Independent measurement geometry + seeded Monte Carlo + SVD covariance checks |
+| Sequential EKF orbit determination | Implemented, tested | NIS/NEES diagnostics, Joseph-form covariance, Monte Carlo |
+| Sequential UKF orbit determination | Implemented, tested | Sigma-point validation, linear-KF reference gate |
+| RTS fixed-interval smoothing (EKF + UKF) | Implemented, tested | Linear RTS reference, boundary conditions, determinism |
 | AI copilot, LLM orchestration, FastAPI | Not implemented | Deferred (no LLM dependencies) |
 
 > **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides. UT1 conversion is rejected rather than extrapolated when an epoch lies outside the installed IERS table's coverage.
@@ -53,6 +56,7 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 
 ## Documentation
 
+- [Installation](docs/INSTALL.md) — Supported Python version, environment creation, dependency installation, package build, test suite, import verification.
 - [Project Scope](docs/PROJECT_SCOPE.md) — Functional/non-functional requirements, MVP boundaries, and future capabilities.
 - [System Architecture](docs/SYSTEM_ARCHITECTURE.md) — Modular architecture, component responsibilities, and data flow.
 - [Architecture Decisions](docs/ARCHITECTURE_DECISIONS.md) — Accepted and deferred architecture decision records.
@@ -60,3 +64,4 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) — Phased plan with measurable completion criteria.
 - [Engineering Validation](docs/ENGINEERING_VALIDATION.md) — Mathematical validation strategy and reference tools.
 - [Phase 6 Orbit Determination](docs/PHASE6_ORBIT_DETERMINATION.md) — Observation model, estimator, covariance and validation.
+- [OrbitOps v1.0 Readiness Audit](docs/ORBITOPS_V1_READINESS_AUDIT.md) — Product integration and release readiness assessment.

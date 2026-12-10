@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [phase8-unscented-kalman-filter]
+  pull_request:
+    branches: [phase8-unscented-kalman-filter]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Sync dependencies
+        run: uv sync --all-groups
+
+      - name: Verify Ruff linting
+        run: uv run ruff check .
+
+      - name: Verify Ruff formatting
+        run: uv run ruff format --check .
+
+      - name: Build package
+        run: uv build
+
+      - name: Validate distribution artifacts
+        run: |
+          ls -la dist/
+          python -m wheel tags dist/orbitops-0.1.0-py3-none-any.whl || true
+
+      - name: Run regression suite
+        run: uv run pytest tests/ -ra -q
