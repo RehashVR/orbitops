@@ -65,3 +65,4 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - [Engineering Validation](docs/ENGINEERING_VALIDATION.md) — Mathematical validation strategy and reference tools.
 - [Phase 6 Orbit Determination](docs/PHASE6_ORBIT_DETERMINATION.md) — Observation model, estimator, covariance and validation.
 - [OrbitOps v1.0 Readiness Audit](docs/ORBITOPS_V1_READINESS_AUDIT.md) — Product integration and release readiness assessment.
+- [CLI Guide](docs/CLI_GUIDE.md) — Command-line interface reference, configuration schemas, and example commands.

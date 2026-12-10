@@ -112,6 +112,17 @@ python -c "import orbitops; print(orbitops.__version__)"
 
 Expected output: `0.1.0`.
 
+## CLI entry point verification
+
+Installing OrbitOps also installs the `orbitops` console script. Verify it:
+
+```bash
+orbitops --help
+orbitops --version
+```
+
+Expected output: usage information and `orbitops 0.1.0`, respectively.
+
 ## Version
 
 Current package version: `0.1.0` (declared in `pyproject.toml` and
