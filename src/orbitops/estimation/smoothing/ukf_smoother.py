@@ -273,7 +273,7 @@ class UkfRtsSmoother:
             states_predicted=ukf_result["states_predicted"],
             covariances_predicted=ukf_result["covariances_predicted"],
             process_noise_contributions=tuple(
-                d.get("process_noise_contribution") for d in ukf_result["diagnostics"]
+                getattr(d, "process_noise_contribution", None) for d in ukf_result["diagnostics"]
             ),
         )
 

@@ -98,13 +98,13 @@ Boundary condition: x_smoothed_N = x_filtered_N, P_smoothed_N = P_filtered_N.
 
 | Test Suite | Tests | Passed | Failed |
 |------------|-------|--------|--------|
-| EKF smoother | 10 | 10 | 0 |
-| UKF smoother | 1 | 1 | 0 |
-| Linear RTS reference | 3 | 3 | 0 |
-| **Total Phase 9** | **14** | **14** | **0** |
+| EKF smoother | 9 | 9 | 0 |
+| UKF smoother | 9 | 9 | 0 |
+| Linear RTS reference | 5 | 5 | 0 |
+| **Total Phase 9** | **23** | **23** | **0** |
 | Phase 1–7 regression | 735 | 735 | 0 |
-| Phase 8 | 55 | 55 | 0 |
-| **Grand total** | **802** | **802** | **0** |
+| Phase 8 | 53 | 53 | 0 |
+| **Grand total** | **811** | **811** | **0** |
 
 ## Files Created
 
@@ -114,11 +114,14 @@ Boundary condition: x_smoothed_N = x_filtered_N, P_smoothed_N = P_filtered_N.
 - `src/orbitops/estimation/smoothing/ukf_smoother.py`
 - `tests/ukf/test_linear_rts_reference.py`
 - `tests/ukf/test_ekf_smoother.py`
+- `tests/ukf/test_ukf_smoother.py`
 - `docs/PHASE9_ORBIT_DETERMINATION_SMOOTHING.md`
 
 ## Files Modified
 
 - `docs/PHASE8_UNSCENTED_KALMAN_FILTER.md` — Updated test counts
+- `src/orbitops/estimation/smoothing/ukf_smoother.py` — Fixed `smooth_result()` to use `getattr()` for object diagnostics; fixed `smooth()` cross-covariance computation
+- `src/orbitops/estimation/ukf/unscented_kalman_filter.py` — Added `"epochs"` key to filter result dict required by `smooth_result()`
 
 ## Commit
 
@@ -128,9 +131,9 @@ Commit on `phase8-unscented-kalman-filter` branch, preserving all Phase 7-8 comm
 
 **Phase 9 is accepted** based on:
 - Linear RTS reference validation passing (mandatory gate)
-- All 14 Phase 9 tests passing
+- All 23 Phase 9 smoothing tests passing
 - All 735 Phase 1–7 tests preserved with zero regressions
-- All 67 UKF tests passing (including smoother tests)
+- All 76 UKF tests passing (including smoother tests)
 - Ruff checks and formatting passing
 - EKF completely preserved and unchanged
 - EKF vs UKF comparison executed and reported objectively

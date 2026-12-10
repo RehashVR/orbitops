@@ -639,6 +639,7 @@ class UnscentedKalmanFilter:
                 obs_groups.append((obs.epoch, [obs]))
 
         # Initialize result containers
+        epochs: list = []
         states_predicted: list = []
         states_corrected: list = []
         covariances_predicted: list = []
@@ -649,6 +650,7 @@ class UnscentedKalmanFilter:
         fp = list(getattr(self._propagator, "force_models", [])) or [CentralGravity()]
 
         for epoch, epoch_obs in obs_groups:
+            epochs.append(epoch)
             # ---- Predict propagation ----
             state_pred, P_pred = self.predict_from_state(x_curr, P_curr, epoch, fp)
 
@@ -856,6 +858,7 @@ class UnscentedKalmanFilter:
 
         # Convert lists to tuples
         return {
+            "epochs": tuple(epochs),
             "states_predicted": tuple(states_predicted),
             "states_corrected": tuple(states_corrected),
             "covariances_predicted": tuple(covariances_predicted),
