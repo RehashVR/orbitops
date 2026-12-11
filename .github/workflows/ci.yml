@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [phase8-unscented-kalman-filter]
+    branches: [phase8-unscented-kalman-filter, main]
   pull_request:
-    branches: [phase8-unscented-kalman-filter]
+    branches: [phase8-unscented-kalman-filter, main]
 
 jobs:
   test:
