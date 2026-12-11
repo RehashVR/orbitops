@@ -38,7 +38,7 @@ uv sync --all-groups
 
 This installs:
 
-- Runtime: `astropy>=8.0.3`, `numpy>=2.5.5`, `scipy>=1.18.1`, `sgp4>=2.27`
+- Runtime: `astropy>=8.0.3`, `mcp>=2.3.0`, `numpy>=2.5.5`, `pydantic>=2.12.0`, `scipy>=1.18.1`, `sgp4>=2.27`
 - Dev: `pytest>=9.2.0`, `ruff>=0.17.6`
 
 The exact versions are pinned in `uv.lock`.
@@ -122,6 +122,16 @@ orbitops --version
 ```
 
 Expected output: usage information and `orbitops 0.1.0`, respectively.
+
+## MCP entry point verification
+
+Installing OrbitOps also installs the `orbitops-mcp` console script. Verify it:
+
+```bash
+orbitops-mcp
+```
+
+The server starts on stdio transport and waits for MCP client connections. Use Ctrl-C to stop.
 
 ## Version
 

@@ -42,3 +42,6 @@ jobs:
 
       - name: Run regression suite
         run: uv run pytest tests/ -ra -q
+
+      - name: Run MCP tests
+        run: uv run pytest tests/mcp/ -ra -q

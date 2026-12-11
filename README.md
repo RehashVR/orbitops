@@ -40,6 +40,7 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 | Sequential EKF orbit determination | Implemented, tested | NIS/NEES diagnostics, Joseph-form covariance, Monte Carlo |
 | Sequential UKF orbit determination | Implemented, tested | Sigma-point validation, linear-KF reference gate |
 | RTS fixed-interval smoothing (EKF + UKF) | Implemented, tested | Linear RTS reference, boundary conditions, determinism |
+| MCP server with stdio transport (4 tools) | Implemented, tested | mission_analyze, maneuver_design, orbit_estimate, orbit_smooth |
 | AI copilot, LLM orchestration, FastAPI | Not implemented | Deferred (no LLM dependencies) |
 
 > **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides. UT1 conversion is rejected rather than extrapolated when an epoch lies outside the installed IERS table's coverage.
@@ -66,3 +67,4 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - [Phase 6 Orbit Determination](docs/PHASE6_ORBIT_DETERMINATION.md) — Observation model, estimator, covariance and validation.
 - [OrbitOps v1.0 Readiness Audit](docs/ORBITOPS_V1_READINESS_AUDIT.md) — Product integration and release readiness assessment.
 - [CLI Guide](docs/CLI_GUIDE.md) — Command-line interface reference, configuration schemas, and example commands.
+- [MCP Guide](docs/MCP_GUIDE.md) — Model Context Protocol server reference, tool schemas, and client configuration.
