@@ -70,13 +70,13 @@ Build wheel and source distribution:
 uv build
 ```
 
-This produces `dist/orbitops-0.1.0-py3-none-any.whl` and
-`dist/orbitops-0.1.0.tar.gz`.
+This produces `dist/orbitops-1.0.0-py3-none-any.whl` and
+`dist/orbitops-1.0.0.tar.gz`.
 
 Install the built wheel into any environment:
 
 ```bash
-uv pip install dist/orbitops-0.1.0-py3-none-any.whl
+uv pip install dist/orbitops-1.0.0-py3-none-any.whl
 ```
 
 Or with pip directly:
@@ -93,7 +93,7 @@ Execute the full regression suite:
 uv run pytest tests/ -ra -q
 ```
 
-The complete suite contains 811 tests and takes approximately 87 minutes.
+The complete suite contains 871 tests.
 
 Run quality checks:
 
@@ -110,7 +110,7 @@ From any environment where OrbitOps is installed:
 python -c "import orbitops; print(orbitops.__version__)"
 ```
 
-Expected output: `0.1.0`.
+Expected output: `1.0.0`.
 
 ## CLI entry point verification
 
@@ -121,7 +121,7 @@ orbitops --help
 orbitops --version
 ```
 
-Expected output: usage information and `orbitops 0.1.0`, respectively.
+Expected output: usage information and `orbitops 1.0.0`, respectively.
 
 ## MCP entry point verification
 
@@ -135,5 +135,5 @@ The server starts on stdio transport and waits for MCP client connections. Use C
 
 ## Version
 
-Current package version: `0.1.0` (declared in `pyproject.toml` and
+Current package version: `1.0.0` (declared in `pyproject.toml` and
 `src/orbitops/__init__.py`).

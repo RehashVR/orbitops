@@ -106,7 +106,7 @@ class MissionProvenance:
     event_tolerance_seconds: float | None = None
     assumptions: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
-    orbitops_version: str = "0.1.0"
+    orbitops_version: str = "1.0.0"
 
     def __post_init__(self) -> None:
         if self.time_scale not in VALID_TIME_SCALES:

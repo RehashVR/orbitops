@@ -336,7 +336,7 @@ class TestMCPServerStartup:
     def test_server_creates(self) -> None:
         """MCPServer object is created with the expected name."""
         assert server.name == "orbitops-mcp"
-        assert server.version == "0.1.0"
+        assert server.version == "1.0.0"
 
     def test_tools_discoverable(self) -> None:
         """All four tools are registered and discoverable."""

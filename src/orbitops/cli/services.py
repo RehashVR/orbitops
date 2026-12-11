@@ -258,7 +258,7 @@ def run_mission_analysis(config: dict[str, Any]) -> dict[str, Any]:
             event_tolerance_seconds=None,
             assumptions=("spherical Earth", "no atmospheric refraction"),
             warnings=(),
-            orbitops_version="0.1.0",
+            orbitops_version="1.0.0",
         )
         gt = ground_track(
             states=analysis.states,

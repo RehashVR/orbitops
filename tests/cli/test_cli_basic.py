@@ -27,7 +27,7 @@ def test_orbitops_version() -> None:
     """`orbitops --version` prints the version."""
     result = _run_orbitops("--version")
     assert result.returncode == 0
-    assert "orbitops 0.1.0" in result.stdout
+    assert "orbitops 1.0.0" in result.stdout
 
 
 def test_orbitops_help() -> None:

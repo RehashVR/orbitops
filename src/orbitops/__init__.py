@@ -9,6 +9,6 @@ mission-analysis services layer built on top of it.
 See the docs/ directory for project documentation.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = ["__version__"]

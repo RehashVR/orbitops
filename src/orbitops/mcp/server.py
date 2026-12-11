@@ -19,6 +19,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from .. import __version__ as _orbitops_version
 from ..cli.services import (
     run_maneuver_design,
     run_mission_analysis,
@@ -44,7 +45,7 @@ server = MCPServer(
         "Exposes OrbitOps deterministic astrodynamics and mission-analysis "
         "workflows as MCP tools. Use stdio transport."
     ),
-    version="0.1.0",
+    version=_orbitops_version,
     instructions=(
         "Call one of the four tools (mission_analyze, maneuver_design, "
         "orbit_estimate, orbit_smooth) with a JSON configuration matching "
