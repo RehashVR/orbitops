@@ -68,3 +68,15 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - [OrbitOps v1.0 Readiness Audit](docs/ORBITOPS_V1_READINESS_AUDIT.md) — Product integration and release readiness assessment.
 - [CLI Guide](docs/CLI_GUIDE.md) — Command-line interface reference, configuration schemas, and example commands.
 - [MCP Guide](docs/MCP_GUIDE.md) — Model Context Protocol server reference, tool schemas, and client configuration.
+
+## License
+
+OrbitOps is licensed under the [Apache License, Version 2.0](LICENSE).
+
+Copyright 2026 RehashVR
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

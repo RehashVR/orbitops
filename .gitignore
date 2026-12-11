@@ -8,3 +8,9 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local-only agent/superpowers state (not part of the project)
+.superpowers/
+
+# Local scratch configuration (not part of the project)
+test_configs/

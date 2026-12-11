@@ -15,6 +15,9 @@ dependencies = [
     "sgp4>=2.27",
 ]
 
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+
 [project.scripts]
 orbitops = "orbitops.cli:main"
 orbitops-mcp = "orbitops.mcp:main"
