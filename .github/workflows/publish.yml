@@ -1,0 +1,182 @@
+name: Publish to TestPyPI and PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Git tag to publish (e.g. v1.0.1)"
+        required: true
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-validate:
+    name: Build, validate, and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.release_tag || github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.release_tag || github.event.release.tag_name }}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+      - name: Validate tag against pyproject.toml version
+        id: version
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          # Strip leading 'v' if present for comparison
+          TAG_VERSION="${TAG#v}"
+          PROJECT_VERSION="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          echo "Tag version: $TAG_VERSION"
+          echo "Project version: $PROJECT_VERSION"
+          if [ "$TAG_VERSION" != "$PROJECT_VERSION" ]; then
+            echo "ERROR: Tag version '$TAG_VERSION' does not match pyproject.toml version '$PROJECT_VERSION'" >&2
+            exit 1
+          fi
+          echo "version=$PROJECT_VERSION" >> $GITHUB_OUTPUT
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Sync dependencies
+        run: uv sync --all-groups
+
+      - name: Verify Ruff linting
+        run: uv run ruff check .
+
+      - name: Verify Ruff formatting
+        run: uv run ruff format --check .
+
+      - name: Run full regression suite
+        run: uv run pytest tests/ -ra -q
+
+      - name: Run MCP tests
+        run: uv run pytest tests/mcp/ -ra -q
+
+      - name: Build wheel and source distribution
+        run: uv build
+
+      - name: Validate distribution artifacts with twine
+        run: |
+          uv pip install twine wheel
+          uv run twine check dist/*
+
+      - name: Verify wheel metadata
+        run: |
+          uv pip install wheel
+          WHEEL="dist/rehashvr-orbitops-${{ steps.version.outputs.version }}-py3-none-any.whl"
+          echo "Wheel: $WHEEL"
+          test -f "$WHEEL"
+          python -m wheel tags "$WHEEL"
+
+      - name: Verify LICENSE inclusion in wheel
+        run: |
+          WHEEL="dist/rehashvr-orbitops-${{ steps.version.outputs.version }}-py3-none-any.whl"
+          python -c "
+import zipfile
+with zipfile.ZipFile('$WHEEL') as z:
+    names = z.namelist()
+    assert any('LICENSE' in n for n in names), 'LICENSE not found in wheel'
+    names_meta = [n for n in names if 'METADATA' in n]
+    assert names_meta, 'METADATA not found in wheel'
+    meta = z.read(names_meta[0]).decode('utf-8')
+    assert 'License-Expression: Apache-2.0' in meta, 'Apache-2.0 license expression not found in METADATA'
+    print('Wheel metadata OK: LICENSE + Apache-2.0 present')
+          "
+
+      - name: Verify LICENSE inclusion in source distribution
+        run: |
+          SDIST="dist/rehashvr-orbitops-${{ steps.version.outputs.version }}.tar.gz"
+          echo "SDist: $SDIST"
+          test -f "$SDIST"
+          python -c "
+import tarfile
+with tarfile.open('$SDIST') as t:
+    names = t.getnames()
+    assert any(n.endswith('/LICENSE') for n in names), 'LICENSE not found in sdist'
+    print('SDist LICENSE OK')
+          "
+
+      - name: Calculate SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum rehashvr-orbitops-${{ steps.version.outputs.version }}-py3-none-any.whl \
+              rehashvr-orbitops-${{ steps.version.outputs.version }}.tar.gz \
+              > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-artifacts-${{ steps.tag.outputs.tag }}
+          path: |
+            dist/rehashvr-orbitops-${{ steps.version.outputs.version }}-py3-none-any.whl
+            dist/rehashvr-orbitops-${{ steps.version.outputs.version }}.tar.gz
+            dist/SHA256SUMS.txt
+          retention-days: 30
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: build-and-validate
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      contents: read
+      id-token: write   # Needed for Trusted Publishing (OIDC)
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-artifacts-${{ needs.build-and-validate.outputs.tag }}
+          path: dist
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          verbose: true
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build-and-validate
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write   # Needed for Trusted Publishing (OIDC)
+    if: github.event_name == 'release' && github.event.action == 'published' && !github.event.release.prerelease
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-artifacts-${{ needs.build-and-validate.outputs.tag }}
+          path: dist
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          verbose: true

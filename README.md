@@ -45,6 +45,10 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 
 > **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations. TLE-derived predictions are mean-element fits, **not** precise operational ephemerides. UT1 conversion is rejected rather than extrapolated when an epoch lies outside the installed IERS table's coverage.
 
+[![CI](https://github.com/RehashVR/orbitops/actions/workflows/ci.yml/badge.svg)](https://github.com/RehashVR/orbitops/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-gh--pages-blue)](https://rehashvr.github.io/orbitops/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 ## Intended Capabilities
 
 - **Orbit Propagation & State Conversion:** Two-body (Keplerian) and SGP4 propagation; conversions between Classical Orbital Elements (COE) and Cartesian state vectors in explicit reference frames.
@@ -54,6 +58,57 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - **Maneuver & Delta-V Planning:** Hohmann/bi-elliptic transfers, plane changes, Lambert targeting, and propellant budgeting.
 - **Orbit Determination:** Deterministic batch weighted least squares from ground-station range, range-rate, azimuth and elevation, with covariance and observability diagnostics.
 - **AI Mission Copilot:** Natural-language query interface that invokes deterministic tools, cites exact numerical outputs, and explains orbital mechanics trade-offs.
+
+## Package Installation
+
+OrbitOps is distributed on TestPyPI as `rehashvr-orbitops`. Production PyPI publication is forthcoming.
+
+### Install from TestPyPI (development)
+
+OrbitOps shares its Python import namespace (`orbitops`) and CLI command name (`orbitops`) with an unrelated distribution on PyPI. Always install in a **dedicated virtual environment** to avoid conflicts.
+
+Install runtime dependencies from production PyPI, then install OrbitOps from TestPyPI without dependencies:
+
+```bash
+uv pip install astropy>=8.0.3 mcp>=2.3.0 numpy>=2.5.5 pydantic>=2.12.0 scipy>=1.18.1 sgp4>=2.27
+uv pip install --index-url https://test.pypi.org/simple/ --no-deps --only-binary=:all: rehashvr-orbitops
+```
+
+Do not combine the two indexes using `--extra-index-url`.
+
+### Install from GitHub Release
+
+```bash
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr-orbitops-1.0.0-py3-none-any.whl
+```
+
+### Build from source
+
+```bash
+git clone https://github.com/RehashVR/orbitops.git
+cd OrbitOps
+uv venv --python 3.12 .venv
+source .venv/bin/activate
+uv sync --all-groups
+```
+
+Verify:
+
+```bash
+orbitops --help
+orbitops --version
+orbitops-mcp       # starts the MCP server on stdio; Ctrl-C to stop
+```
+
+Expected output: usage information and `orbitops 1.0.1`.
+
+### Import verification
+
+```bash
+python -c "import orbitops; print(orbitops.__version__)"
+```
+
+Expected output: `1.0.1`.
 
 ## Documentation
 
@@ -68,6 +123,15 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - [OrbitOps v1.0 Readiness Audit](docs/ORBITOPS_V1_READINESS_AUDIT.md) — Product integration and release readiness assessment.
 - [CLI Guide](docs/CLI_GUIDE.md) — Command-line interface reference, configuration schemas, and example commands.
 - [MCP Guide](docs/MCP_GUIDE.md) — Model Context Protocol server reference, tool schemas, and client configuration.
+
+## Documentation Website
+
+The official documentation website is deployed via GitHub Pages:
+
+- **Site:** https://rehashvr.github.io/orbitops/
+- **Repository:** https://github.com/RehashVR/orbitops
+- **Releases:** https://github.com/RehashVR/orbitops/releases
+- **Issues:** https://github.com/RehashVR/orbitops/issues
 
 ## License
 
