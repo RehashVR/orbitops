@@ -8,8 +8,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
@@ -35,11 +33,8 @@ jobs:
       - name: Sync dependencies
         run: uv sync --all-groups
 
-      - name: Install MkDocs Material and plugins
-        run: uv pip install mkdocs mkdocs-material mkdocstrings[python] grimoire
-
       - name: Build documentation
-        run: mkdocs build --strict
+        run: uv run --group docs mkdocs build --strict
 
       - name: Upload documentation artifact
         uses: actions/upload-artifact@v4
@@ -67,11 +62,8 @@ jobs:
       - name: Sync dependencies
         run: uv sync --all-groups
 
-      - name: Install MkDocs Material and plugins
-        run: uv pip install mkdocs mkdocs-material mkdocstrings[python] grimoire
-
       - name: Build documentation (preview)
-        run: mkdocs build --strict
+        run: uv run --group docs mkdocs build --strict
 
   deploy:
     name: Deploy to GitHub Pages
@@ -80,6 +72,10 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - name: Download documentation artifact
         uses: actions/download-artifact@v4

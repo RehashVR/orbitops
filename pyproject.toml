@@ -75,6 +75,14 @@ module-root = "src"
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "twine>=5.0.0",
+    "wheel>=0.45.0",
+]
+docs = [
+    "mkdocs>=1.6.0",
+    "mkdocs-material>=9.8.0",
+    "mkdocstrings[python]>=1.0",
+    "grimoire>=0.0.2",
 ]
 
 [tool.ruff]

@@ -38,7 +38,10 @@ jobs:
       - name: Validate distribution artifacts
         run: |
           ls -la dist/
-          python -m wheel tags dist/orbitops-0.1.0-py3-none-any.whl || true
+          WHEEL=$(ls dist/rehashvr_orbitos-*.whl)
+          echo "Wheel: $WHEEL"
+          test -f "$WHEEL"
+          uv run python -m wheel tags "$WHEEL"
 
       - name: Run regression suite
         run: uv run pytest tests/ -ra -q

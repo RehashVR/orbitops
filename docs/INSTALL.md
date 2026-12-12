@@ -2,10 +2,10 @@
 
 OrbitOps is a Python 3.12+ package distributed as a wheel and source
 distribution. It uses [`uv`](https://docs.astral.sh/uv/) for environment
-management and dependency locking, and [`setuptools.build_meta`](https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html)
+management and dependency locking, and [`uv_build`](https://github.com/astral-sh/uv-build)
 as its build backend.
 
-The package is distributed on TestPyPI as `rehashvr-orbitops`. Production
+The package will be distributed on TestPyPI as `rehashvr-orbitops`. Production
 PyPI publication is forthcoming.
 
 ## Supported Python version
@@ -70,7 +70,7 @@ Download the wheel from
 https://github.com/RehashVR/orbitops/releases and install it:
 
 ```bash
-uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr-orbitops-1.0.0-py3-none-any.whl
+uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 Or with pip directly:
@@ -176,6 +176,6 @@ Current package version: `1.0.1` (declared in `pyproject.toml` and
 
 ## Distribution name
 
-The distribution is published on TestPyPI as `rehashvr-orbitops`. The
+The distribution will be available on TestPyPI as `rehashvr-orbitops`. The
 Python import namespace remains `orbitops`, and the console scripts are
 `orbitops` and `orbitops-mcp`.

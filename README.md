@@ -57,11 +57,11 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 - **Mission Geometry & Access Analysis:** Ground-station visibility passes (elevation/azimuth masks), eclipse/sunlight intervals, and ground-track generation.
 - **Maneuver & Delta-V Planning:** Hohmann/bi-elliptic transfers, plane changes, Lambert targeting, and propellant budgeting.
 - **Orbit Determination:** Deterministic batch weighted least squares from ground-station range, range-rate, azimuth and elevation, with covariance and observability diagnostics.
-- **AI Mission Copilot:** Natural-language query interface that invokes deterministic tools, cites exact numerical outputs, and explains orbital mechanics trade-offs.
+- **AI Mission Copilot:** Planned - natural-language query interface that invokes deterministic tools, cites exact numerical outputs, and explains orbital mechanics trade-offs (not yet implemented)
 
 ## Package Installation
 
-OrbitOps is distributed on TestPyPI as `rehashvr-orbitops`. Production PyPI publication is forthcoming.
+OrbitOps will be distributed on TestPyPI as `rehashvr-orbitops`. Production PyPI publication is forthcoming.
 
 ### Install from TestPyPI (development)
 
@@ -79,7 +79,7 @@ Do not combine the two indexes using `--extra-index-url`.
 ### Install from GitHub Release
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr-orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 ### Build from source
