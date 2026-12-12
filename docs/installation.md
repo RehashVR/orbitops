@@ -61,13 +61,13 @@ Download the wheel from
 https://github.com/RehashVR/orbitops/releases and install it:
 
 ```bash
-uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr-orbitops-1.0.0-py3-none-any.whl
+uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 Or with pip directly:
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr-orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 ## Standard package installation

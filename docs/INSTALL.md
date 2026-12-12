@@ -76,7 +76,7 @@ uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orb
 Or with pip directly:
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr-orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 ## Standard package installation
