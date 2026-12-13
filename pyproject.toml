@@ -1,9 +1,9 @@
 [project]
-name = "orbitops"
-version = "1.0.0"
+name = "rehashvr-orbitops"
+version = "1.0.1"
 description = "Deterministic Astrodynamics Core Engine for orbital mechanics and satellite mission analysis"
 authors = [
-    { name = "AeroForge", email = "rehas@example.com" }
+    { name = "RehashVR", email = "rehas@example.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
@@ -15,8 +15,49 @@ dependencies = [
     "sgp4>=2.27",
 ]
 
+readme = {file = "README.md", content-type = "text/markdown"}
+
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+
+keywords = [
+    "astrodynamics",
+    "orbital-mechanics",
+    "orbit-propagation",
+    "satellite",
+    "spacecraft",
+    "ground-track",
+    "orbit-determination",
+    "maneuver-design",
+    "ekf",
+    "ukf",
+    "rts-smoothing",
+    "mission-analysis",
+    "celestrak",
+    "sgp4",
+]
+
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+
+[project.urls]
+Homepage = "https://rehashvr.github.io/orbitops/"
+Documentation = "https://rehashvr.github.io/orbitops/"
+Repository = "https://github.com/RehashVR/orbitops"
+Issues = "https://github.com/RehashVR/orbitops/issues"
+Changelog = "https://github.com/RehashVR/orbitops/releases"
 
 [project.scripts]
 orbitops = "orbitops.cli:main"
@@ -26,10 +67,22 @@ orbitops-mcp = "orbitops.mcp:main"
 requires = ["uv_build>=0.11.29,<0.12.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-name = "orbitops"
+module-root = "src"
+
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "twine>=5.0.0",
+    "wheel>=0.45.0",
+]
+docs = [
+    "mkdocs>=1.6.0",
+    "mkdocs-material>=9.8.0",
+    "mkdocstrings[python]>=1.0",
+    "grimoire>=0.0.2",
 ]
 
 [tool.ruff]

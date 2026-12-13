@@ -1,0 +1,216 @@
+name: Publish to TestPyPI and PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (e.g., v1.0.1)'
+        required: true
+        type: string
+  release:
+    types: [published]
+
+jobs:
+  build-and-validate:
+    name: Build and Validate Distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve-tag.outputs.tag }}
+      version: ${{ steps.resolve-tag.outputs.version }}
+      artifact-name: ${{ steps.resolve-tag.outputs.artifact-name }}
+    steps:
+      - name: Resolve release tag
+        id: resolve-tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            TAG="$RELEASE_TAG"
+          else
+            TAG="$RELEASE_TAG_NAME"
+          fi
+          # Strict tag format validation: vMAJOR.MINOR.PATCH
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid tag format '$TAG'. Expected vMAJOR.MINOR.PATCH (e.g., v1.0.1)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # Extract version without leading 'v'
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ARTIFACT_NAME="dist-artifacts-$TAG"
+          echo "artifact-name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve-tag.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Verify tag version matches pyproject.toml
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: |
+          PROJECT_VERSION=$(grep '^version = ' pyproject.toml | head -1 | sed -E 's/version = "([^"]+)"/\1/')
+          if [[ "$TAG_VERSION" != "$PROJECT_VERSION" ]]; then
+            echo "::error::Tag version $TAG_VERSION does not match pyproject.toml version $PROJECT_VERSION"
+            exit 1
+          fi
+
+      - name: Verify tag commit is reachable from origin/main
+        env:
+          TAG_REF: ${{ steps.resolve-tag.outputs.tag }}
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$TAG_REF" refs/remotes/origin/main; then
+            echo "::error::Tag $TAG_REF is not an ancestor of origin/main"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Sync dependencies
+        run: uv sync --all-groups
+
+      - name: Verify Ruff linting
+        run: uv run ruff check .
+
+      - name: Verify Ruff formatting
+        run: uv run ruff format --check .
+
+      - name: Build package
+        run: uv build
+
+      - name: Validate distribution artifacts
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: |
+          WHEEL="dist/rehashvr_orbitops-${TAG_VERSION}-py3-none-any.whl"
+          SDIST="dist/rehashvr_orbitops-${TAG_VERSION}.tar.gz"
+          echo "Wheel: $WHEEL"
+          echo "Sdist: $SDIST"
+          test -f "$WHEEL"
+          test -f "$SDIST"
+          uv run python -m wheel tags "$WHEEL"
+
+      - name: Run regression suite
+        run: uv run pytest tests/ -ra -q
+
+      - name: Run MCP tests
+        run: uv run pytest tests/mcp/ -ra -q
+
+      - name: Validate distribution metadata with twine
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: uv run twine check "dist/rehashvr_orbitops-${TAG_VERSION}-py3-none-any.whl" "dist/rehashvr_orbitops-${TAG_VERSION}.tar.gz"
+
+      - name: Verify LICENSE inclusion
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: uv run python scripts/verify_license.py "$TAG_VERSION"
+
+      - name: Generate SHA-256 checksums
+        id: checksums
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: |
+          WHEEL="dist/rehashvr_orbitops-${TAG_VERSION}-py3-none-any.whl"
+          SDIST="dist/rehashvr_orbitops-${TAG_VERSION}.tar.gz"
+          sha256sum "$WHEEL" "$SDIST" > checksums.sha256
+          cat checksums.sha256
+          WHEEL_BASENAME=$(basename "$WHEEL")
+          SDIST_BASENAME=$(basename "$SDIST")
+          echo "wheel=$WHEEL_BASENAME" >> "$GITHUB_OUTPUT"
+          echo "sdist=$SDIST_BASENAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.resolve-tag.outputs.artifact-name }}
+          path: dist/
+          retention-days: 30
+
+      - name: Upload checksum manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: checksums-${{ steps.resolve-tag.outputs.tag }}
+          path: checksums.sha256
+          retention-days: 30
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: build-and-validate
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      contents: read
+      id-token: write
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build-and-validate.outputs.artifact-name }}
+          path: dist
+
+      - name: Download checksum manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: checksums-${{ needs.build-and-validate.outputs.tag }}
+          path: checksums
+
+      - name: Verify downloaded artifacts
+        run: |
+          ls -la dist/
+          sha256sum -c checksums/checksums.sha256
+
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+          verbose: true
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build-and-validate
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    if: github.event_name == 'release' && github.event.action == 'published' && !github.event.release.prerelease
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build-and-validate.outputs.artifact-name }}
+          path: dist
+
+      - name: Download checksum manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: checksums-${{ needs.build-and-validate.outputs.tag }}
+          path: checksums
+
+      - name: Verify downloaded artifacts
+        run: |
+          ls -la dist/
+          sha256sum -c checksums/checksums.sha256
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          verbose: true

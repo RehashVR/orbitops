@@ -1,0 +1,128 @@
+site_name: OrbitOps
+site_description: Deterministic astrodynamics and satellite mission analysis engine
+site_author: RehashVR
+site_url: https://rehashvr.github.io/orbitops/
+
+repo_url: https://github.com/RehashVR/orbitops
+edit_uri: edit/main/docs/
+
+copyright: Copyright &copy; 2026 RehashVR
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.share
+    - toc.integrate
+    - content.code.annotate
+    - content.code.copy
+    - content.action.view
+    - content.action.edit
+    - content.tooltips
+    - header.autohide
+    - announce.dismiss
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            show_source: true
+            show_category_heading: true
+            show_if_no_docstring: true
+            show_root_heading: true
+            show_root_full_path: false
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            docstring_style: google
+            merge_init_into_class: true
+          roots:
+            - src/orbitops
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/RehashVR/orbitops
+  version:
+    provider: mike
+
+nav:
+  - OrbitOps:
+      - Home: index.md
+      - Installation: installation.md
+      - Quick Start: quickstart.md
+      - CLI Guide: cli-guide.md
+      - MCP Integration: mcp-guide.md
+  - Orbital Mechanics:
+      - Propagation: orbital-mechanics/propagation.md
+      - Reference Frames: orbital-mechanics/reference-frames.md
+      - Time Systems: orbital-mechanics/time-systems.md
+      - Coordinate Transformations: orbital-mechanics/transformations.md
+  - Mission Analysis:
+      - Overview: mission-analysis/overview.md
+      - Ground Track: mission-analysis/ground-track.md
+      - Access Windows: mission-analysis/access-windows.md
+      - Eclipse Prediction: mission-analysis/eclipse.md
+      - Orbital Events: mission-analysis/orbital-events.md
+  - Maneuver Design:
+      - Overview: maneuver-design/overview.md
+      - Transfers: maneuver-design/transfers.md
+      - Lambert Targeting: maneuver-design/lambert.md
+      - Delta-V Budgeting: maneuver-design/delta-v.md
+      - Propellant Estimation: maneuver-design/propellant.md
+      - Maneuver Sequences: maneuver-design/sequences.md
+  - Orbit Determination:
+      - Overview: orbit-determination/overview.md
+      - Batch Estimation: orbit-determination/batch.md
+      - EKF: orbit-determination/ekf.md
+      - UKF: orbit-determination/ukf.md
+      - RTS Smoothing: orbit-determination/rts-smoothing.md
+  - System:
+      - System Architecture: system/architecture.md
+      - Engineering Validation: system/engineering-validation.md
+      - Project Scope: system/project-scope.md
+  - Releases:
+      - v1.0.0 Release Notes: releases/v1.0.0.md
+      - Release History: releases/history.md
+  - About:
+      - Limitations: about/limitations.md
+      - Safety Disclaimer: about/disclaimer.md
+      - License: about/license.md
+  - Archive:
+      - CLI Guide: CLI_GUIDE.md
+      - MCP Guide: MCP_GUIDE.md
+      - Architecture Decisions: ARCHITECTURE_DECISIONS.md
+      - Development Roadmap: DEVELOPMENT_ROADMAP.md
+      - Engineering Validation: ENGINEERING_VALIDATION.md
+      - Installation: INSTALL.md
+      - OrbitOps v1.0 Readiness Audit: ORBITOPS_V1_READINESS_AUDIT.md
+      - Phase 5 Maneuver: PHASE5_MANEUVER.md
+      - Phase 6 Orbit Determination: PHASE6_ORBIT_DETERMINATION.md
+      - Phase 7 Sequential Estimation: PHASE7_SEQUENTIAL_ESTIMATION.md
+      - Phase 8 UKF: PHASE8_UNSCENTED_KALMAN_FILTER.md
+      - Phase 9 Smoothing: PHASE9_ORBIT_DETERMINATION_SMOOTHING.md
+      - Project Scope: PROJECT_SCOPE.md
+      - System Architecture: SYSTEM_ARCHITECTURE.md
+      - Tech Stack: TECH_STACK.md
+      - v1.0.0 Release Notes: RELEASE_NOTES_V1.0.0.md
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript: []

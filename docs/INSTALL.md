@@ -5,6 +5,9 @@ distribution. It uses [`uv`](https://docs.astral.sh/uv/) for environment
 management and dependency locking, and [`uv_build`](https://github.com/astral-sh/uv-build)
 as its build backend.
 
+The package will be distributed on TestPyPI as `rehashvr-orbitops`. Production
+PyPI publication is forthcoming.
+
 ## Supported Python version
 
 - Python 3.12 or later (`requires-python = ">=3.12"` in `pyproject.toml`).
@@ -43,6 +46,39 @@ This installs:
 
 The exact versions are pinned in `uv.lock`.
 
+## Package installation
+
+The distribution will be available on TestPyPI as `rehashvr-orbitops`. Production
+PyPI publication is forthcoming.
+
+### Install from TestPyPI (development)
+
+OrbitOps shares its Python import namespace (`orbitops`) and CLI command name (`orbitops`) with an unrelated distribution on PyPI. Always install in a **dedicated virtual environment** to avoid conflicts.
+
+Install runtime dependencies from production PyPI, then install OrbitOps from TestPyPI without dependencies:
+
+```bash
+uv pip install 'astropy>=8.0.3' 'mcp>=2.3.0' 'numpy>=2.5.5' 'pydantic>=2.12.0' 'scipy>=1.18.1' 'sgp4>=2.27'
+uv pip install --index-url https://test.pypi.org/simple/ --no-deps --only-binary=:all: rehashvr-orbitops
+```
+
+Do not combine the two indexes using `--extra-index-url`.
+
+### Install from GitHub Release
+
+Download the wheel from
+https://github.com/RehashVR/orbitops/releases and install it:
+
+```bash
+uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
+```
+
+Or with pip directly:
+
+```bash
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
+```
+
 ## Standard package installation
 
 Install OrbitOps from the local source tree (editable, recommended for
@@ -70,19 +106,19 @@ Build wheel and source distribution:
 uv build
 ```
 
-This produces `dist/orbitops-1.0.0-py3-none-any.whl` and
-`dist/orbitops-1.0.0.tar.gz`.
+This produces `dist/rehashvr_orbitops-1.0.1-py3-none-any.whl` and
+`dist/rehashvr_orbitops-1.0.1.tar.gz`.
 
 Install the built wheel into any environment:
 
 ```bash
-uv pip install dist/orbitops-1.0.0-py3-none-any.whl
+uv pip install dist/rehashvr_orbitops-1.0.1-py3-none-any.whl
 ```
 
 Or with pip directly:
 
 ```bash
-pip install dist/orbitops-0.1.0-py3-none-any.whl
+pip install dist/rehashvr_orbitops-1.0.1-py3-none-any.whl
 ```
 
 ## Running the test suite
@@ -110,7 +146,7 @@ From any environment where OrbitOps is installed:
 python -c "import orbitops; print(orbitops.__version__)"
 ```
 
-Expected output: `1.0.0`.
+Expected output: `1.0.1`.
 
 ## CLI entry point verification
 
@@ -121,7 +157,7 @@ orbitops --help
 orbitops --version
 ```
 
-Expected output: usage information and `orbitops 1.0.0`, respectively.
+Expected output: usage information and `orbitops 1.0.1`, respectively.
 
 ## MCP entry point verification
 
@@ -135,5 +171,11 @@ The server starts on stdio transport and waits for MCP client connections. Use C
 
 ## Version
 
-Current package version: `1.0.0` (declared in `pyproject.toml` and
+Current package version: `1.0.1` (declared in `pyproject.toml` and
 `src/orbitops/__init__.py`).
+
+## Distribution name
+
+The distribution will be available on TestPyPI as `rehashvr-orbitops`. The
+Python import namespace remains `orbitops`, and the console scripts are
+`orbitops` and `orbitops-mcp`.

@@ -14,3 +14,6 @@ wheels/
 
 # Local scratch configuration (not part of the project)
 test_configs/
+
+# MkDocs build output
+site/

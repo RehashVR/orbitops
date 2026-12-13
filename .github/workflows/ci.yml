@@ -15,6 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate workflows with actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -37,8 +42,14 @@ jobs:
 
       - name: Validate distribution artifacts
         run: |
-          ls -la dist/
-          python -m wheel tags dist/orbitops-0.1.0-py3-none-any.whl || true
+          uv run python scripts/validate_artifacts.py
+          uv run python -m wheel tags dist/rehashvr_orbitops-1.0.1-py3-none-any.whl
+
+      - name: Validate distribution metadata with twine
+        run: uv run twine check dist/rehashvr_orbitops-1.0.1-py3-none-any.whl dist/rehashvr_orbitops-1.0.1.tar.gz
+
+      - name: Verify LICENSE inclusion
+        run: uv run python scripts/verify_license.py 1.0.1
 
       - name: Run regression suite
         run: uv run pytest tests/ -ra -q
