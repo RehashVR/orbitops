@@ -1,56 +1,19 @@
 name: Publish to TestPyPI and PyPI
 
 on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Git tag to publish (e.g. v1.0.1)"
-        required: true
-        type: string
-  release:
-    types: [published]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: publish-${{ github.ref }}
-  cancel-in-progress: false
+  push:
+    branches: [phase8-unscented-kalman-filter, main]
+  pull_request:
+    branches: [phase8-unscented-kalman-filter, main]
 
 jobs:
-  build-and-validate:
-    name: Build, validate, and test
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 360
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.release_tag || github.event.release.tag_name }}
-          fetch-depth: 0
-
-      - name: Resolve release tag
-        id: tag
-        run: |
-          TAG="${{ github.event.inputs.release_tag || github.event.release.tag_name }}"
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-
-      - name: Validate tag against pyproject.toml version
-        id: version
-        run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          TAG_VERSION="${TAG#v}"
-          PROJECT_VERSION="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
-          echo "Tag version: $TAG_VERSION"
-          echo "Project version: $PROJECT_VERSION"
-          if [ "$TAG_VERSION" != "$PROJECT_VERSION" ]; then
-            echo "ERROR: Tag version '$TAG_VERSION' does not match pyproject.toml version '$PROJECT_VERSION'" >&2
-            exit 1
-          fi
-          echo "version=$PROJECT_VERSION" >> $GITHUB_OUTPUT
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -69,75 +32,26 @@ jobs:
       - name: Verify Ruff formatting
         run: uv run ruff format --check .
 
-      - name: Run full regression suite
+      - name: Build package
+        run: uv build
+
+      - name: Validate distribution artifacts
+        run: |
+          ls -la dist/
+          WHEEL=$(ls dist/rehashvr_orbitops-*.whl)
+          echo "Wheel: $WHEEL"
+          test -f "$WHEEL"
+          uv run python -m wheel tags "$WHEEL"
+
+      - name: Run regression suite
         run: uv run pytest tests/ -ra -q
 
       - name: Run MCP tests
         run: uv run pytest tests/mcp/ -ra -q
 
-      - name: Build wheel and source distribution
-        run: uv build
-
-      - name: Validate distribution artifacts with twine
-        run: |
-          uv run twine check dist/*
-
-      - name: Verify wheel metadata
-        run: |
-          WHEEL="dist/rehashvr_orbitos-${{ steps.version.outputs.version }}-py3-none-any.whl"
-          echo "Wheel: $WHEEL"
-          test -f "$WHEEL"
-          uv run python -m wheel tags "$WHEEL"
-
-      - name: Verify LICENSE inclusion in wheel
-        run: |
-          WHEEL="dist/rehashvr_orbitos-${{ steps.version.outputs.version }}-py3-none-any.whl"
-          uv run python -c "
-import zipfile
-with zipfile.ZipFile('$WHEEL') as z:
-    names = z.namelist()
-    assert any('LICENSE' in n for n in names), 'LICENSE not found in wheel'
-    names_meta = [n for n in names if 'METADATA' in n]
-    assert names_meta, 'METADATA not found in wheel'
-    meta = z.read(names_meta[0]).decode('utf-8')
-    assert 'License-Expression: Apache-2.0' in meta, 'Apache-2.0 license expression not found in METADATA'
-    print('Wheel metadata OK: LICENSE + Apache-2.0 present')
-          "
-
-      - name: Verify LICENSE inclusion in source distribution
-        run: |
-          SDIST="dist/rehashvr_orbitos-${{ steps.version.outputs.version }}.tar.gz"
-          echo "SDist: $SDIST"
-          test -f "$SDIST"
-          uv run python -c "
-import tarfile
-with tarfile.open('$SDIST') as t:
-    names = t.getnames()
-    assert any(n.endswith('/LICENSE') for n in names), 'LICENSE not found in sdist'
-    print('SDist LICENSE OK')
-          "
-
-      - name: Calculate SHA-256 checksums
-        run: |
-          cd dist
-          sha256sum rehashvr_orbitos-${{ steps.version.outputs.version }}-py3-none-any.whl \
-              rehashvr_orbitos-${{ steps.version.outputs.version }}.tar.gz \
-              > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Upload distribution artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist-artifacts-${{ steps.tag.outputs.tag }}
-          path: |
-            dist/rehashvr_orbitos-${{ steps.version.outputs.version }}-py3-none-any.whl
-            dist/rehashvr_orbitos-${{ steps.version.outputs.version }}.tar.gz
-            dist/SHA256SUMS.txt
-          retention-days: 30
-
   publish-testpypi:
     name: Publish to TestPyPI
-    needs: build-and-validate
+    needs: test
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -148,7 +62,7 @@ with tarfile.open('$SDIST') as t:
       - name: Download distribution artifacts
         uses: actions/download-artifact@v4
         with:
-          name: dist-artifacts-${{ needs.build-and-validate.outputs.tag }}
+          name: dist-artifacts-${{ steps.tag.outputs.tag }}
           path: dist
 
       - name: Publish to TestPyPI

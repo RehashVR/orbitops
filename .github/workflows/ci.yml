@@ -38,7 +38,7 @@ jobs:
       - name: Validate distribution artifacts
         run: |
           ls -la dist/
-          WHEEL=$(ls dist/rehashvr_orbitos-*.whl)
+          WHEEL=$(ls dist/rehashvr_orbitops-*.whl)
           echo "Wheel: $WHEEL"
           test -f "$WHEEL"
           uv run python -m wheel tags "$WHEEL"

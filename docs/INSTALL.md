@@ -106,19 +106,19 @@ Build wheel and source distribution:
 uv build
 ```
 
-This produces `dist/rehashvr-orbitops-1.0.1-py3-none-any.whl` and
+This produces `dist/rehashvr_orbitops-1.0.1-py3-none-any.whl` and
 `dist/rehashvr-orbitops-1.0.1.tar.gz`.
 
 Install the built wheel into any environment:
 
 ```bash
-uv pip install dist/rehashvr-orbitops-1.0.1-py3-none-any.whl
+uv pip install dist/rehashvr_orbitops-1.0.1-py3-none-any.whl
 ```
 
 Or with pip directly:
 
 ```bash
-pip install dist/rehashvr-orbitops-1.0.1-py3-none-any.whl
+pip install dist/rehashvr_orbitops-1.0.1-py3-none-any.whl
 ```
 
 ## Running the test suite
