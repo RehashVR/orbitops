@@ -79,14 +79,14 @@ Do not combine the two indexes using `--extra-index-url`.
 ### Install from GitHub Release
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr_orbitops-1.0.0-py3-none-any.whl
 ```
 
 ### Build from source
 
 ```bash
 git clone https://github.com/RehashVR/orbitops.git
-cd OrbitOps
+cd orbitops
 uv venv --python 3.12 .venv
 source .venv/bin/activate
 uv sync --all-groups

@@ -40,21 +40,28 @@ OrbitOps pairs deterministic astrodynamics computation with structured tool inte
 
 Install from TestPyPI (development):
 
+OrbitOps shares its Python import namespace (`orbitops`) and CLI command name (`orbitops`) with an unrelated distribution on PyPI. Always install in a **dedicated virtual environment** to avoid conflicts.
+
+Install runtime dependencies from production PyPI, then install OrbitOps from TestPyPI without dependencies:
+
 ```bash
-pip install --index-url https://test.pypi.org/simple/ rehashvr-orbitops
+uv pip install astropy>=8.0.3 mcp>=2.3.0 numpy>=2.5.5 pydantic>=2.12.0 scipy>=1.18.1 sgp4>=2.27
+uv pip install --index-url https://test.pypi.org/simple/ --no-deps --only-binary=:all: rehashvr-orbitops
 ```
+
+Do not combine the two indexes using `--extra-index-url`.
 
 Install from GitHub Release:
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr_orbitops-1.0.0-py3-none-any.whl
 ```
 
 Or build from source:
 
 ```bash
 git clone https://github.com/RehashVR/orbitops.git
-cd OrbitOps
+cd orbitops
 uv venv --python 3.12 .venv
 source .venv/bin/activate
 uv sync --all-groups

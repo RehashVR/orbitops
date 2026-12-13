@@ -1,19 +1,70 @@
 name: Publish to TestPyPI and PyPI
 
 on:
-  push:
-    branches: [phase8-unscented-kalman-filter, main]
-  pull_request:
-    branches: [phase8-unscented-kalman-filter, main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (e.g., v1.0.1)'
+        required: true
+        type: string
+  release:
+    types: [published]
 
 jobs:
-  test:
+  build-and-validate:
+    name: Build and Validate Distribution
     runs-on: ubuntu-latest
-    timeout-minutes: 360
-
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve-tag.outputs.tag }}
+      version: ${{ steps.resolve-tag.outputs.version }}
+      artifact-name: ${{ steps.resolve-tag.outputs.artifact-name }}
     steps:
-      - name: Checkout repository
+      - name: Resolve release tag
+        id: resolve-tag
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="$RELEASE_TAG"
+          else
+            TAG="$RELEASE_TAG_NAME"
+          fi
+          # Ensure tag starts with 'v'
+          if [[ ! "$TAG" =~ ^v ]]; then
+            TAG="v$TAG"
+          fi
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          # Extract version without leading 'v'
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          ARTIFACT_NAME="dist-artifacts-$TAG"
+          echo "artifact-name=$ARTIFACT_NAME" >> $GITHUB_OUTPUT
+
+      - name: Checkout tag
         uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve-tag.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Verify tag version matches pyproject.toml
+        run: |
+          PROJECT_VERSION=$(grep '^version = ' pyproject.toml | head -1 | sed -E 's/version = "([^"]+)"/\1/')
+          if [[ "${{ steps.resolve-tag.outputs.version }}" != "$PROJECT_VERSION" ]]; then
+            echo "::error::Tag version ${{ steps.resolve-tag.outputs.version }} does not match pyproject.toml version $PROJECT_VERSION"
+            exit 1
+          fi
+
+      - name: Verify tag commit is reachable from origin/main
+        run: |
+          git fetch origin main --depth=1
+          if ! git merge-base --is-ancestor ${{ steps.resolve-tag.outputs.tag }} origin/main; then
+            echo "::error::Tag ${{ steps.resolve-tag.outputs.tag }} is not an ancestor of origin/main"
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -37,10 +88,12 @@ jobs:
 
       - name: Validate distribution artifacts
         run: |
-          ls -la dist/
           WHEEL=$(ls dist/rehashvr_orbitops-*.whl)
+          SDIST=$(ls dist/rehashvr_orbitops-*.tar.gz)
           echo "Wheel: $WHEEL"
+          echo "Sdist: $SDIST"
           test -f "$WHEEL"
+          test -f "$SDIST"
           uv run python -m wheel tags "$WHEEL"
 
       - name: Run regression suite
@@ -49,9 +102,53 @@ jobs:
       - name: Run MCP tests
         run: uv run pytest tests/mcp/ -ra -q
 
+      - name: Validate distribution metadata with twine
+        run: uv run twine check dist/*
+
+      - name: Verify LICENSE inclusion
+        run: |
+          uv run python -c "
+import tarfile, zipfile, sys
+for f in ['dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}.tar.gz',
+          'dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}-py3-none-any.whl']:
+    try:
+      if f.endswith('.tar.gz'):
+        with tarfile.open(f, 'r:gz') as tf:
+          names = tf.getnames()
+      else:
+        with zipfile.ZipFile(f, 'r') as zf:
+          names = zf.namelist()
+      if not any('LICENSE' in n for n in names):
+        print('ERROR: LICENSE not found in ' + f)
+        sys.exit(1)
+      print('LICENSE found in ' + f)
+    except Exception as e:
+      print('ERROR checking ' + f + ': ' + str(e))
+      sys.exit(1)
+"
+
+      - name: Generate SHA-256 checksums
+        id: checksums
+        run: |
+          WHEEL=$(ls dist/rehashvr_orbitops-*.whl)
+          SDIST=$(ls dist/rehashvr_orbitops-*.tar.gz)
+          sha256sum "$WHEEL" "$SDIST" > dist/checksums.sha256
+          cat dist/checksums.sha256
+          WHEEL_BASENAME=$(basename "$WHEEL")
+          SDIST_BASENAME=$(basename "$SDIST")
+          echo "wheel=$WHEEL_BASENAME" >> $GITHUB_OUTPUT
+          echo "sdist=$SDIST_BASENAME" >> $GITHUB_OUTPUT
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.resolve-tag.outputs.artifact-name }}
+          path: dist/
+          retention-days: 30
+
   publish-testpypi:
     name: Publish to TestPyPI
-    needs: test
+    needs: build-and-validate
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -62,8 +159,13 @@ jobs:
       - name: Download distribution artifacts
         uses: actions/download-artifact@v4
         with:
-          name: dist-artifacts-${{ steps.tag.outputs.tag }}
+          name: ${{ needs.build-and-validate.outputs.artifact-name }}
           path: dist
+
+      - name: Verify downloaded artifacts
+        run: |
+          ls -la dist/
+          sha256sum -c dist/checksums.sha256
 
       - name: Publish to TestPyPI
         uses: pypa/gh-action-pypi-publish@release/v1
@@ -84,8 +186,13 @@ jobs:
       - name: Download distribution artifacts
         uses: actions/download-artifact@v4
         with:
-          name: dist-artifacts-${{ needs.build-and-validate.outputs.tag }}
+          name: ${{ needs.build-and-validate.outputs.artifact-name }}
           path: dist
+
+      - name: Verify downloaded artifacts
+        run: |
+          ls -la dist/
+          sha256sum -c dist/checksums.sha256
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
