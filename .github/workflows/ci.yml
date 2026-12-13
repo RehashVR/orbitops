@@ -15,6 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate workflows with actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -37,11 +42,29 @@ jobs:
 
       - name: Validate distribution artifacts
         run: |
-          ls -la dist/
-          WHEEL=C:\OrbitOps\distehashvr_orbitops-1.0.1-py3-none-any.whl$(ls dist/rehashvr_orbitops-*.whl)
+          WHEEL_COUNT=$(ls dist/rehashvr_orbitops-1.0.1-py3-none-any.whl 2>/dev/null | wc -l)
+          SDIST_COUNT=$(ls dist/rehashvr_orbitops-1.0.1.tar.gz 2>/dev/null | wc -l)
+          if [[ "$WHEEL_COUNT" != "1" ]]; then
+            echo "::error::Expected exactly one v1.0.1 wheel, found $WHEEL_COUNT"
+            exit 1
+          fi
+          if [[ "$SDIST_COUNT" != "1" ]]; then
+            echo "::error::Expected exactly one v1.0.1 source distribution, found $SDIST_COUNT"
+            exit 1
+          fi
+          WHEEL="dist/rehashvr_orbitops-1.0.1-py3-none-any.whl"
+          SDIST="dist/rehashvr_orbitops-1.0.1.tar.gz"
           echo "Wheel: $WHEEL"
+          echo "Sdist: $SDIST"
           test -f "$WHEEL"
+          test -f "$SDIST"
           uv run python -m wheel tags "$WHEEL"
+
+      - name: Validate distribution metadata with twine
+        run: uv run twine check dist/rehashvr_orbitops-1.0.1-py3-none-any.whl dist/rehashvr_orbitops-1.0.1.tar.gz
+
+      - name: Verify LICENSE inclusion
+        run: uv run python scripts/verify_license.py 1.0.1
 
       - name: Run regression suite
         run: uv run pytest tests/ -ra -q

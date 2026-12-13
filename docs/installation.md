@@ -50,7 +50,7 @@ OrbitOps shares its Python import namespace (`orbitops`) and CLI command name (`
 Install runtime dependencies from production PyPI, then install OrbitOps from TestPyPI without dependencies:
 
 ```bash
-uv pip install astropy>=8.0.3 mcp>=2.3.0 numpy>=2.5.5 pydantic>=2.12.0 scipy>=1.18.1 sgp4>=2.27
+uv pip install 'astropy>=8.0.3' 'mcp>=2.3.0' 'numpy>=2.5.5' 'pydantic>=2.12.0' 'scipy>=1.18.1' 'sgp4>=2.27'
 uv pip install --index-url https://test.pypi.org/simple/ --no-deps --only-binary=:all: rehashvr-orbitops
 ```
 
@@ -168,6 +168,6 @@ Current package version: `1.0.1` (declared in `pyproject.toml` and
 
 ## Distribution name
 
-The distribution is published on TestPyPI as `rehashvr-orbitops`. The
+The distribution will be available on TestPyPI as `rehashvr-orbitops`. The
 Python import namespace remains `orbitops`, and the console scripts are
 `orbitops` and `orbitops-mcp`.
