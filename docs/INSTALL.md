@@ -5,8 +5,8 @@ distribution. It uses [`uv`](https://docs.astral.sh/uv/) for environment
 management and dependency locking, and [`uv_build`](https://github.com/astral-sh/uv-build)
 as its build backend.
 
-The package will be distributed on TestPyPI as `rehashvr-orbitops`. Production
-PyPI publication is forthcoming.
+The package is distributed on PyPI as `rehashvr-orbitops`. TestPyPI is
+available as a development channel.
 
 ## Supported Python version
 
@@ -48,8 +48,20 @@ The exact versions are pinned in `uv.lock`.
 
 ## Package installation
 
-The distribution will be available on TestPyPI as `rehashvr-orbitops`. Production
-PyPI publication is forthcoming.
+The package is distributed on PyPI as `rehashvr-orbitops`. TestPyPI is
+available as a development channel.
+
+### Install from PyPI (production)
+
+```bash
+uv pip install rehashvr-orbitops
+```
+
+Or with pip directly:
+
+```bash
+pip install rehashvr-orbitops
+```
 
 ### Install from TestPyPI (development)
 
@@ -176,6 +188,6 @@ Current package version: `1.0.1` (declared in `pyproject.toml` and
 
 ## Distribution name
 
-The distribution will be available on TestPyPI as `rehashvr-orbitops`. The
-Python import namespace remains `orbitops`, and the console scripts are
-`orbitops` and `orbitops-mcp`.
+The distribution is available on PyPI as `rehashvr-orbitops`. TestPyPI is
+available as a development channel. The Python import namespace remains
+`orbitops`, and the console scripts are `orbitops` and `orbitops-mcp`.
