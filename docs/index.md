@@ -38,6 +38,18 @@ OrbitOps pairs deterministic astrodynamics computation with structured tool inte
 
 ### Installation
 
+Install from PyPI (production):
+
+```bash
+uv pip install rehashvr-orbitops
+```
+
+Or with pip directly:
+
+```bash
+pip install rehashvr-orbitops
+```
+
 Install from TestPyPI (development):
 
 OrbitOps shares its Python import namespace (`orbitops`) and CLI command name (`orbitops`) with an unrelated distribution on PyPI. Always install in a **dedicated virtual environment** to avoid conflicts.

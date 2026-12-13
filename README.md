@@ -61,7 +61,19 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 
 ## Package Installation
 
-OrbitOps will be distributed on TestPyPI as `rehashvr-orbitops`. Production PyPI publication is forthcoming.
+OrbitOps is distributed on PyPI as `rehashvr-orbitops`. TestPyPI is available as a development channel.
+
+### Install from PyPI (production)
+
+```bash
+uv pip install rehashvr-orbitops
+```
+
+Or with pip directly:
+
+```bash
+pip install rehashvr-orbitops
+```
 
 ### Install from TestPyPI (development)
 
