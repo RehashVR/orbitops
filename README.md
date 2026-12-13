@@ -1,12 +1,12 @@
 # OrbitOps
 
-**OrbitOps** is an AI-assisted orbital mechanics and satellite mission operations platform designed for mission analysis, trajectory planning, and operations support.
+**OrbitOps** is a deterministic astrodynamics and satellite mission operations platform designed for mission analysis, trajectory planning, and operations support. It provides a command-line interface (CLI) and a Model Context Protocol (MCP) server for AI-agent workflows.
 
 > **Disclaimer:** OrbitOps is an educational and engineering analysis platform. It is **not** flight-qualified, certified for operational satellite command-and-control, or intended for safety-critical spacecraft operations.
 
 ## Vision
 
-Provide aerospace engineers and students with a modular, reproducible mission-analysis environment that pairs **deterministic astrodynamics computation** with **AI-assisted reasoning, explanation, and workflow orchestration**.
+Provide aerospace engineers and students with a modular, reproducible mission-analysis environment built on deterministic astrodynamics computation, with structured CLI and MCP interfaces for tool-based workflows.
 
 ## Core Principles
 

@@ -1,6 +1,6 @@
 # Installation
 
-OrbitOps is a Python 3.12+ package distributed on TestPyPI as `rehashvr-orbitops`.
+OrbitOps is a Python 3.12+ package that will be distributed on TestPyPI as `rehashvr-orbitops`.
 
 ## Supported Python version
 
@@ -41,7 +41,7 @@ The exact versions are pinned in `uv.lock`.
 
 ## Package installation
 
-OrbitOps is distributed on TestPyPI as `rehashvr-orbitops`. Production PyPI publication is forthcoming.
+The distribution will be available on TestPyPI as `rehashvr-orbitops`. Production PyPI publication is forthcoming.
 
 ### Install from TestPyPI (development)
 
@@ -62,13 +62,13 @@ Download the wheel from
 https://github.com/RehashVR/orbitops/releases and install it:
 
 ```bash
-uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr_orbitops-1.0.0-py3-none-any.whl
+uv pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 Or with pip directly:
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr_orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 ## Standard package installation

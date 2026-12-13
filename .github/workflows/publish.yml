@@ -25,10 +25,11 @@ jobs:
       - name: Resolve release tag
         id: resolve-tag
         env:
+          EVENT_NAME: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.inputs.release_tag }}
           RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             TAG="$RELEASE_TAG"
           else
             TAG="$RELEASE_TAG_NAME"
@@ -38,12 +39,12 @@ jobs:
             echo "::error::Invalid tag format '$TAG'. Expected vMAJOR.MINOR.PATCH (e.g., v1.0.1)"
             exit 1
           fi
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           # Extract version without leading 'v'
           VERSION="${TAG#v}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           ARTIFACT_NAME="dist-artifacts-$TAG"
-          echo "artifact-name=$ARTIFACT_NAME" >> $GITHUB_OUTPUT
+          echo "artifact-name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Checkout tag
         uses: actions/checkout@v4
@@ -52,18 +53,22 @@ jobs:
           fetch-depth: 0
 
       - name: Verify tag version matches pyproject.toml
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
         run: |
           PROJECT_VERSION=$(grep '^version = ' pyproject.toml | head -1 | sed -E 's/version = "([^"]+)"/\1/')
-          if [[ "${{ steps.resolve-tag.outputs.version }}" != "$PROJECT_VERSION" ]]; then
-            echo "::error::Tag version ${{ steps.resolve-tag.outputs.version }} does not match pyproject.toml version $PROJECT_VERSION"
+          if [[ "$TAG_VERSION" != "$PROJECT_VERSION" ]]; then
+            echo "::error::Tag version $TAG_VERSION does not match pyproject.toml version $PROJECT_VERSION"
             exit 1
           fi
 
       - name: Verify tag commit is reachable from origin/main
+        env:
+          TAG_REF: ${{ steps.resolve-tag.outputs.tag }}
         run: |
           git fetch origin main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "${{ steps.resolve-tag.outputs.tag }}" refs/remotes/origin/main; then
-            echo "::error::Tag ${{ steps.resolve-tag.outputs.tag }} is not an ancestor of origin/main"
+          if ! git merge-base --is-ancestor "$TAG_REF" refs/remotes/origin/main; then
+            echo "::error::Tag $TAG_REF is not an ancestor of origin/main"
             exit 1
           fi
 
@@ -88,9 +93,11 @@ jobs:
         run: uv build
 
       - name: Validate distribution artifacts
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
         run: |
-          WHEEL="dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}-py3-none-any.whl"
-          SDIST="dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}.tar.gz"
+          WHEEL="dist/rehashvr_orbitops-${TAG_VERSION}-py3-none-any.whl"
+          SDIST="dist/rehashvr_orbitops-${TAG_VERSION}.tar.gz"
           echo "Wheel: $WHEEL"
           echo "Sdist: $SDIST"
           test -f "$WHEEL"
@@ -104,22 +111,28 @@ jobs:
         run: uv run pytest tests/mcp/ -ra -q
 
       - name: Validate distribution metadata with twine
-        run: uv run twine check "dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}-py3-none-any.whl" "dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}.tar.gz"
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: uv run twine check "dist/rehashvr_orbitops-${TAG_VERSION}-py3-none-any.whl" "dist/rehashvr_orbitops-${TAG_VERSION}.tar.gz"
 
       - name: Verify LICENSE inclusion
-        run: uv run python scripts/verify_license.py "${{ steps.resolve-tag.outputs.version }}"
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
+        run: uv run python scripts/verify_license.py "$TAG_VERSION"
 
       - name: Generate SHA-256 checksums
         id: checksums
+        env:
+          TAG_VERSION: ${{ steps.resolve-tag.outputs.version }}
         run: |
-          WHEEL="dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}-py3-none-any.whl"
-          SDIST="dist/rehashvr_orbitops-${{ steps.resolve-tag.outputs.version }}.tar.gz"
+          WHEEL="dist/rehashvr_orbitops-${TAG_VERSION}-py3-none-any.whl"
+          SDIST="dist/rehashvr_orbitops-${TAG_VERSION}.tar.gz"
           sha256sum "$WHEEL" "$SDIST" > checksums.sha256
           cat checksums.sha256
           WHEEL_BASENAME=$(basename "$WHEEL")
           SDIST_BASENAME=$(basename "$SDIST")
-          echo "wheel=$WHEEL_BASENAME" >> $GITHUB_OUTPUT
-          echo "sdist=$SDIST_BASENAME" >> $GITHUB_OUTPUT
+          echo "wheel=$WHEEL_BASENAME" >> "$GITHUB_OUTPUT"
+          echo "sdist=$SDIST_BASENAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload distribution artifacts
         uses: actions/upload-artifact@v4
@@ -160,7 +173,7 @@ jobs:
       - name: Verify downloaded artifacts
         run: |
           ls -la dist/
-          (cd dist && sha256sum -c ../checksums/checksums.sha256)
+          sha256sum -c checksums/checksums.sha256
 
       - name: Publish to TestPyPI
         uses: pypa/gh-action-pypi-publish@release/v1
@@ -194,7 +207,7 @@ jobs:
       - name: Verify downloaded artifacts
         run: |
           ls -la dist/
-          (cd dist && sha256sum -c ../checksums/checksums.sha256)
+          sha256sum -c checksums/checksums.sha256
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
