@@ -11,9 +11,9 @@ Provide aerospace engineers and students with a modular, reproducible mission-an
 ## Core Principles
 
 1. **Deterministic Physics First:** All orbital propagation, maneuver calculations, visibility/access analysis, and coordinate transformations are performed by deterministic, testable numerical engines—never by an LLM.
-2. **AI as an Engineering Assistant:** AI components translate natural-language mission questions into structured tool calls, interpret numerical outputs, summarize trade-offs, and flag anomalies.
+2. **CLI and MCP Interfaces:** A command-line interface and a four-tool Model Context Protocol server provide structured, tool-based access to deterministic astrodynamics computations for AI-agent workflows.
 3. **Reproducibility & Traceability:** Every simulation run records its inputs, epoch, propagator configuration, force models, and software version.
-4. **Modularity & Testability:** Clear boundaries between the astrodynamics core, mission-analysis services, AI orchestration layer, and user interface.
+4. **Modularity & Testability:** Clear boundaries between the astrodynamics core, mission-analysis services, and user interface.
 5. **Student-Achievable MVP:** Scoped so an aerospace engineering student can build, validate, and extend the core platform without enterprise infrastructure.
 
 ## Current Implementation Status
@@ -79,7 +79,7 @@ Do not combine the two indexes using `--extra-index-url`.
 ### Install from GitHub Release
 
 ```bash
-pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/rehashvr_orbitops-1.0.0-py3-none-any.whl
+pip install https://github.com/RehashVR/orbitops/releases/download/v1.0.0/orbitops-1.0.0-py3-none-any.whl
 ```
 
 ### Build from source
